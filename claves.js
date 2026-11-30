@@ -67,7 +67,7 @@ function crea(o){
     if(Date.now()<(M.bloqueo||0)||(fallos.get(texto)||0)>ESPERAS.length) return;
     const previo=timers.get(id); if(previo&&previo.texto===texto) return;
     if(previo) clearTimeout(previo.h);
-    timers.set(id,{texto,h:setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },300)});
+    const d=300+(M.escalon!=null?M.escalon++*500:0);timers.set(id,{texto,h:setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },d)});
   }
   /* Reintento manual: borra fallos y bloqueos y vuelve a analizar lo pendiente. */
   M.reintenta=()=>{ fallos.clear(); M.bloqueo=0; M.error=""; timers.forEach(x=>clearTimeout(x.h)); timers.clear(); refresca(); if(o.alCambiar) o.alCambiar(); };
@@ -85,6 +85,8 @@ function crea(o){
     if(p<t.length) f.append(t.slice(p));
     return f;
   };
+  /* Forzar la anotación: descarta lo anotado y analiza de nuevo todas las intervenciones, escalonadas para no saturar la cuota. */
+  M.reanota=()=>{ M.reintenta(); cache.clear(); M.escalon=0; M.activo=true; if(o.alCambiar) o.alCambiar(); };
   M.reinicia=()=>{fallos.clear();cache.clear();timers.forEach(x=>clearTimeout(x.h));timers.clear();enCurso.clear()};
   return M;
 }
