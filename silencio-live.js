@@ -13,7 +13,7 @@ const buf=new Uint8Array(256);
 const S=Silencio.crea({
   espera1:()=>$("sil1").value, espera2:()=>$("sil2").value,
   activo:()=>{const s=session;return !!(s&&s.ready&&!s.paused&&!s.closing&&!s.kind&&!s.manual)},
-  hablaAgente:()=>!!(session&&session.sources&&session.sources.size>0),
+  hablaAgente:()=>!!(session&&((session.sources&&session.sources.size>0)||session.tools>0)),
   envia:t=>{if(session)send(session,{realtimeInput:{text:t}})},
   alAviso:e=>{record("Sistema",e===1?"Silencio de la persona: el asistente pregunta si sigue ahí.":"Silencio prolongado: el asistente se despide.")},
   alCerrar:()=>{const s=session;if(!s) return;s.motivoCierre="Conversación cerrada por silencio prolongado. Puedes descargar el registro.";record("Sistema","Conversación cerrada por silencio prolongado.");requestStop(s)}
