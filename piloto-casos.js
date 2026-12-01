@@ -220,7 +220,23 @@ function operationalDeclarations(c){
  if(c===CASES[5])return [p('registrar_refuerzo','Registra la inscripción confirmada en una actividad ficticia',{actividad:str})];
  return [];
 }
+/* Idempotencia: una herramienta que escribe (reservar, cancelar, registrar) con los mismos argumentos en esta misma sesión
+   devuelve el resultado anterior en lugar de repetirse. Así una reconexión o un reintento del modelo no duplica ni «pierde» la operación. */
+const doneCalls=new Map();
 async function operationalResult(c,f){
+ const writes=!/^consultar_/.test(f.name||''),key=(c.brand||'')+'|'+f.name+'|'+JSON.stringify(f.args||{});
+ if(writes){const h=doneCalls.get(key);if(h&&Date.now()-h.t<300000&&h.r&&h.r.ok)return {...h.r,repetida:true,aviso:'Esta operación ya se realizó en esta conversación; no se ha repetido.'}}
+ const r=await operationalResultRaw(c,f);
+ if(writes&&r&&r.ok)doneCalls.set(key,{t:Date.now(),r});
+ return r;
+}
+/* Estado de la sesión actual (operaciones ya registradas), para reinyectarlo al asistente tras una reconexión. */
+function sessionStateText(){
+ const mine=(typeof opsCache!=='undefined'?opsCache:[]).filter(o=>o.sesion===SESSION_ID);
+ if(!mine.length)return 'Operaciones ya realizadas en esta conversación: ninguna.';
+ return 'Operaciones YA REALIZADAS en esta conversación (no las repitas; si la persona las menciona, ya constan):\n'+mine.map(o=>'- '+o.tipo+' '+o.referencia+' ('+o.estado+'): '+Object.entries(o.detalle||{}).map(([k,v])=>k+'='+v).join(', ')).join('\n');
+}
+async function operationalResultRaw(c,f){
  const a=f.args||{},err=error=>({ok:false,error}),ok=x=>({ok:true,...x,entorno:'simulación local'}),ref=prefix=>prefix+'-'+String(Date.now()).slice(-7)+'-'+Math.random().toString(36).slice(2,5).toUpperCase();
  const has=v=>typeof v==='string'&&v.trim().length>0&&v.length<=200;
  const op=(tipo,referencia,detalle,extra={})=>({referencia,tipo,caso:c.brand,fecha:new Date().toISOString(),estado:'activa',detalle,sesion:SESSION_ID,...extra});
@@ -248,7 +264,7 @@ async function operationalResult(c,f){
   const view=o=>({referencia:o.referencia,estado:o.estado,...o.detalle});
   if(f.name==='consultar_agenda'){const term=norm(a.especialidad).slice(0,60),ops=await allOps();return ok({huecos:libres(ops).filter(s=>(!term||norm(s.especialidad).includes(term)||term.includes(norm(s.especialidad)))&&(a.franja==='tarde'?s.hora>='14:00':a.franja==='mañana'?s.hora<'14:00':true)).map(({id,especialidad,profesional,dia,hora})=>({id,especialidad,profesional,dia,hora}))});}
   if(f.name==='reservar_cita'){const id=String(a.id||'').trim().toUpperCase();
-   return atomically(ops=>{const slot=libres(ops).find(s=>s.id===id);if(!slot)return {result:err('El hueco no está disponible: acaba de ocuparse o no existe')};const r=op('cita',ref('CITA'),{id:slot.id,especialidad:slot.especialidad,profesional:slot.profesional,dia:slot.dia,hora:slot.hora},{estado:'reservada',bloqueo:lock(slot)});return {put:r,result:ok(view(r))}});}
+   return atomically(ops=>{const slot=libres(ops).find(s=>s.id===id);if(!slot){const mia=ops.find(o=>o.tipo==='cita'&&o.estado==='reservada'&&o.sesion===SESSION_ID&&o.detalle&&String(o.detalle.id).toUpperCase()===id);if(mia)return {result:ok({...view(mia),yaReservada:true,aviso:'Este hueco ya está reservado para esta persona en esta conversación: confírmale que su cita consta.'})};return {result:err('El hueco no está disponible: lo ocupa otra persona o no existe. Consulta de nuevo la agenda antes de ofrecer alternativas.')}};const r=op('cita',ref('CITA'),{id:slot.id,especialidad:slot.especialidad,profesional:slot.profesional,dia:slot.dia,hora:slot.hora},{estado:'reservada',bloqueo:lock(slot)});return {put:r,result:ok(view(r))}});}
   if(f.name==='consultar_mis_citas'){const ops=await allOps();return ok({citas:ops.filter(o=>o.tipo==='cita'&&o.sesion===SESSION_ID).map(view)});}
   if(f.name==='cancelar_cita'){const refer=String(a.referencia||'').trim().toUpperCase();
    return atomically(ops=>{const r=ops.find(o=>o.tipo==='cita'&&o.referencia===refer&&o.estado==='reservada'&&o.sesion===SESSION_ID);if(!r)return {result:err('No consta una cita tuya reservada con esa referencia')};const {bloqueo,...rest}=r;const upd={...rest,estado:'cancelada'};return {put:upd,result:ok(view(upd))}});}
