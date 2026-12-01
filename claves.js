@@ -12,7 +12,7 @@ function crea(o){
   const I=root.InformeSwiss;
   if(!document.getElementById("kw-css")){const s=document.createElement("style");s.id="kw-css";s.textContent=CSS;document.head.appendChild(s)}
   const cache=new Map(), timers=new Map(), enCurso=new Set();
-  const M={activo:true,error:"",cache,modelo:"gemini-2.5-flash-lite"};
+  const M={activo:true,error:"",cache,modelo:"gemini-3.8-flash"};
   const lim=t=>String(t).toLowerCase();
   function valida(texto,lista){
     const L=lim(texto),vistos=[],out=[];
@@ -40,14 +40,21 @@ function crea(o){
      "Devuelve entre 0 y 3 expresiones de 1 a 4 palabras, copiadas LITERALMENTE del texto, que sean clave para ese motivo. No marques relleno, saludos ni palabras genéricas; si nada es relevante, devuelve una lista vacía. "+
      "tipo «foco»: tema, motivación, objeción o emoción que conviene profundizar. tipo «dato»: cifra, nombre, plazo, importe o decisión concreta. "+
      "«codigo»: elige el que mejor encaje de esta lista: "+Object.entries(COD).map(([k,v])=>k+" ("+v[0]+")").join(", ")+".\n\nTEXTO DE LA PERSONA:\n"+texto;
-    /* Tiempo de espera: 10 s por intento y 24 s en total; si el modelo elegido no responde, llamaTexto prueba otros. */
-    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:10000,total:24000}),30000);
+    /* Tiempo de espera: 20 s por intento y 45 s en total (la serie 3 con razonamiento bajo); si el modelo elegido no responde, llamaTexto prueba otros. */
+    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true}),52000);
     return valida(texto,r.datos&&r.datos.claves);
   }
   const ESPERAS=[4000,12000,25000];
-  async function ejecuta(texto,id){
+  /* Cola en serie con separación mínima: nunca hay dos peticiones a la vez, de modo que una ráfaga de turnos no agota el límite por minuto
+     y un turno lento no bloquea a los demás (cada uno tiene su propio tope de tiempo). */
+  let cola=Promise.resolve(), ultimo=0; const GAP=1200;
+  const pausa=ms=>new Promise(r=>setTimeout(r,ms));
+  function ejecuta(texto,id){
     if(cache.has(texto)||enCurso.has(texto)) return;
     enCurso.add(texto); refresca();
+    cola=cola.then(async()=>{ const d=GAP-(Date.now()-ultimo); if(d>0) await pausa(d); ultimo=Date.now(); return corre(texto,id); }).catch(()=>{});
+  }
+  async function corre(texto,id){
     try{
       cache.set(texto,await analiza(texto)||[]); fallos.delete(texto); M.error="";
       if(o.alCambiar) o.alCambiar();

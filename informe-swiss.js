@@ -135,7 +135,7 @@ async function modeloDisponible(clave){
   if(!r.ok) throw new Error(await errGoogle(r));
   const ms=((await r.json()).models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,""));
   const quita=n=>/(live|tts|image|embed|audio|vision|thinking|preview-\d|exp|learnlm|gemma|robotics|computer)/i.test(n),buenos=ms.filter(n=>!quita(n));
-  const pref=["gemini-flash-latest","gemini-2.5-flash","gemini-2.0-flash","gemini-1.5-flash"];
+  const pref=["gemini-3.8-flash","gemini-3.6-flash","gemini-flash-latest","gemini-2.5-flash"];
   return pref.find(n=>buenos.includes(n))||buenos.find(n=>/flash/i.test(n)&&!/lite/i.test(n))||buenos.find(n=>/flash/i.test(n))||buenos[0]||null;
 }
 /* Llamada a Gemini (texto) con tiempo de espera, recuperación ante 404 y otros modelos ante saturación o silencio.
@@ -144,23 +144,26 @@ async function llamaTexto(modelo,clave,prompt,schema,opc){
   opc=opc||{};
   const porPeticion=opc.porPeticion||40000,total=opc.total||90000,fin=Date.now()+total;
   const tope=m=>{const e=new Error(m);e.timeout=true;return e};
-  const cuerpo=JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.3,responseMimeType:"application/json",responseSchema:schema}});
-  const envia=async m=>{
+  /* Razonamiento «bajo» en la serie 3 (opc.pensar): respuesta rápida sin renunciar a la calidad. Si el modelo lo rechaza, se reenvía sin él. */
+  const cuerpoDe=(m,pensar)=>JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:Object.assign({temperature:0.3,responseMimeType:"application/json",responseSchema:schema},pensar&&/^gemini-3/.test(m)?{thinkingConfig:{thinkingLevel:"low"}}:{})});
+  const envia=async(m,pensar)=>{
+    pensar=pensar===undefined?!!opc.pensar:pensar;
     const resta=fin-Date.now(); if(resta<1500) throw tope("Tiempo de espera agotado: Gemini no respondió en "+Math.round(total/1000)+" s.");
     const ms=Math.min(porPeticion,resta),ac=new AbortController(),h=setTimeout(()=>ac.abort(),ms);
-    try{return await fetch(GEN+"/"+encodeURIComponent(m)+":generateContent",{method:"POST",credentials:"omit",cache:"no-store",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:cuerpo})}
+    try{return await fetch(GEN+"/"+encodeURIComponent(m)+":generateContent",{method:"POST",credentials:"omit",cache:"no-store",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:cuerpoDe(m,pensar)})}
     catch(e){if(e&&e.name==="AbortError") throw tope("El modelo "+m+" no respondió en "+Math.round(ms/1000)+" s."); throw e}
     finally{clearTimeout(h)}
   };
   let usado=modelo,r=null,e0="";
-  try{r=await envia(modelo)}catch(e){if(!e.timeout) throw e; e0=e.message}
-  if(r&&r.status===404){const alt=await modeloDisponible(clave);if(!alt||alt===modelo) throw new Error(await errGoogle(r));usado=alt;r=await envia(alt);}
+  const conRecurso=async m=>{let x=await envia(m); if(x.status===400&&opc.pensar){let t="";try{t=await x.clone().text()}catch(e){} if(/thinking/i.test(t)) x=await envia(m,false)} return x};
+  try{r=await conRecurso(modelo)}catch(e){if(!e.timeout) throw e; e0=e.message}
+  if(r&&r.status===404){const alt=await modeloDisponible(clave);if(!alt||alt===modelo) throw new Error(await errGoogle(r));usado=alt;r=await conRecurso(alt);}
   /* Saturación (503), límite (429), error del servidor (500) o silencio del modelo: se prueban otros modelos de texto mientras quede tiempo */
   if(!r||[429,500,503].includes(r.status)){
     if(r) e0=await errGoogle(r);
-    for(const alt of ["gemini-2.5-flash","gemini-2.5-flash-lite","gemini-2.0-flash","gemini-flash-lite-latest"].filter(m=>m!==modelo&&m!==usado)){
+    for(const alt of ["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-2.5-flash","gemini-2.5-flash-lite"].filter(m=>m!==modelo&&m!==usado)){
       if(fin-Date.now()<3000) break;
-      try{const r2=await envia(alt); if(r2.ok||![404,429,500,503].includes(r2.status)){usado=alt;r=r2;break}}catch(e){if(!e.timeout) throw e}
+      try{const r2=await conRecurso(alt); if(r2.ok||![404,429,500,503].includes(r2.status)){usado=alt;r=r2;break}}catch(e){if(!e.timeout) throw e}
     }
     if(!r||[429,500,503].includes(r.status)) throw new Error(e0||"Gemini no está disponible en este momento.");
   }
@@ -184,7 +187,7 @@ async function pideInforme(o){
    "«citas» debe contener fragmentos LITERALES dichos por la persona (copiados sin cambios). «valoraciones» recoge "+(o.decisiones||"puntuaciones, preferencias o decisiones expresadas")+" (elemento, valor, motivo); si no hay, devuelve una lista vacía. "+
    "«alertas» recoge contradicciones, respuestas inverosímiles, bromas, temas ajenos o puntos que una persona debería revisar. «seguimiento» propone en una frase qué revisar o hacer después.\n\n"+
    (o.contexto?"CONTEXTO:\n"+o.contexto+"\n\n":"")+(o.extra?o.extra+"\n\n":"")+"TRANSCRIPCIÓN:\n"+trans;
-  const {datos:r,modelo}=await llamaTexto(o.modelo,o.clave,prompt,SCHEMA);
+  const {datos:r,modelo}=await llamaTexto(o.modelo,o.clave,prompt,SCHEMA,{porPeticion:60000,total:120000,pensar:true});
   const pers=norm(o.turnos.filter(x=>x.quien===(o.quienPersona||"Persona")).map(x=>x.texto).join(" "));
   r.citas=(r.citas||[]).map(c=>({t:c,lit:norm(c).length>0&&pers.includes(norm(c))}));
   return {informe:r,modelo};

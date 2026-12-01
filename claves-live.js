@@ -20,7 +20,7 @@ render=function(){
     const t=n.childNodes[1]; if(t.nodeType!==3) return; const cerrada=!session||entries.slice(i+1).some(x=>x.role!=="Sistema"&&x.role!=="Herramienta"); n.replaceChild(C.nodo(e.text,i,cerrada),t); });
 };
 const row=document.querySelector(".exportrow"), lab=document.createElement("label");
-lab.className="kw-ctl"; lab.innerHTML='<input type="checkbox" id="kwChk" checked> Palabras clave en directo <select id="kwMod" aria-label="Modelo de las palabras clave"><option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (el más barato)</option><option value="gemini-2.5-flash">gemini-2.5-flash</option><option value="gemini-flash-latest">gemini-flash-latest</option><option value="gemini-2.0-flash">gemini-2.0-flash</option></select> <small id="kwEst"></small>';
+lab.className="kw-ctl"; lab.innerHTML='<input type="checkbox" id="kwChk" checked> Palabras clave en directo <select id="kwMod" aria-label="Modelo de las palabras clave"><option value="gemini-3.8-flash" selected>gemini-3.8-flash (recomendado)</option><option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (más rápido)</option><option value="gemini-3.6-flash">gemini-3.6-flash</option><option value="gemini-2.5-flash">gemini-2.5-flash (anterior)</option></select> <small id="kwEst"></small>';
 (row||$("log").parentNode).appendChild(lab);
 const rb=document.createElement("button");rb.type="button";rb.id="kwForce";rb.textContent="↻ Reanotar todo";rb.title="Vuelve a analizar toda la conversación y corrige las marcas hechas en directo";
 rb.onclick=()=>{$("kwChk").checked=true;C.reanota()};lab.appendChild(rb);
