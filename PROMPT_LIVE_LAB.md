@@ -61,7 +61,7 @@ Construir «Live Lab», una aplicación web estática (abrible con doble clic o 
 <configuracion_visible>
 Diálogo «Configuración» con:
 - Clave personal de Gemini (campo de contraseña, sin autocompletar).
-- Modelo conversacional (desplegable): `gemini-3.8-live` · `gemini-3.8-live-extended-thinking` · `gemini-3.1-flash-live-preview` · `gemini-2.5-flash-native-audio-preview-12-2025`. Modelos especializados fijos: `gemini-3.5-live-translate-preview` (traducción) y `gemini-3.5-transcribe-live` (transcripción).
+- Modelo conversacional (desplegable): `gemini-4-live` · `gemini-3.8-live` · `gemini-3.8-live-extended-thinking` · `gemini-3.1-flash-live-preview` · `gemini-2.5-flash-native-audio-preview-12-2025`. Modelos especializados fijos: `gemini-3.5-live-translate-preview` (traducción) y `gemini-3.5-transcribe-live` (transcripción).
 - Voz: Kore, Charon, Aoede, Puck, Zephyr.
 - Interrupciones: con filtro (por defecto), sin filtro, no interrumpir. El filtro local solo deja pasar el micrófono mientras habla el agente si hay sonido sostenido ≥ 180 ms por encima de un umbral RMS (Normal 0,035; Baja 0,055; Alta 0,018) y reenvía los 240 ms previos para no cortar la primera sílaba. Mapear a `realtimeInputConfig.activityHandling`: `START_OF_ACTIVITY_INTERRUPTS` o `NO_INTERRUPTION`.
 - Google Search: activado/desactivado (añade la herramienta `googleSearch` y muestra las fuentes devueltas en `groundingMetadata`, solo URL https).

@@ -137,7 +137,7 @@ mediaVOZ/
 - **Conexión segura desde el navegador.** La clave solo se usa para pedir a Google un *token efímero* de un solo uso; la conversación viaja con ese token.
 - **Datos blindados.** El asistente nunca recibe colecciones completas: un pedido solo se consulta por su código exacto, las claves consultables están en una lista blanca, cada persona solo ve sus citas y las respuestas grandes se bloquean.
 - **Sin dobles reservas.** Las operaciones se guardan en IndexedDB dentro de una transacción con índice único: abre dos pestañas, reserva el mismo hueco en ambas y verás que solo una lo consigue.
-- **Modelos.** Conversación: `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-preview-12-2025`. Especializados: `gemini-3.5-live-translate-preview` y `gemini-3.5-transcribe-live`. La disponibilidad depende de tu clave.
+- **Modelos.** Conversación: `gemini-4-live`, `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-preview-12-2025`. Especializados: `gemini-3.5-live-translate-preview` y `gemini-3.5-transcribe-live`. La disponibilidad depende de tu clave.
 - **Palabras clave e informes.** Por defecto `gemini-3.8-flash` con razonamiento bajo; alternativas `gemini-3.5-flash-lite` y `gemini-3.6-flash`. Las peticiones se procesan en cola, con tiempo máximo por intento y modelos de respaldo.
 
 ---
