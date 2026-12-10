@@ -99,3 +99,17 @@ test("Live Lab: token, setup con herramientas, apertura, transcripciones, herram
   assert.deepEqual(errores, []);
   await ctx.close();
 });
+
+test("ambas pantallas ofrecen los mismos modelos y voces (núcleo común)", async () => {
+  const ctx = await nav.newContext(); const p = await ctx.newPage();
+  const leer = () => p.evaluate(() => ({
+    modelos: [...document.getElementById(document.getElementById("modelo") ? "modelo" : "model").options].map(o => o.value),
+    voces: [...document.getElementById(document.getElementById("voz") ? "voz" : "voice").options].map(o => o.value)
+  }));
+  await p.goto(srv.url + "/piloto-empresas.html"); const live = await leer();
+  await p.goto(srv.url + "/entrevistador-voz/entrevistador.html"); const ent = await leer();
+  assert.deepEqual(live.modelos, ent.modelos);
+  assert.deepEqual(live.voces, ent.voces);
+  assert.ok(live.modelos.length >= 5);
+  await ctx.close();
+});

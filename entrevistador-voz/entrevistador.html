@@ -632,6 +632,68 @@ root.Cuota={cierre,http,esperaDe,pausa,enPausa,motivoPausa,levanta,texto,muestra
 })(typeof window!=="undefined"?window:globalThis);
 </script>
 <script>
+/* ---- Núcleo Gemini Live; copia de gemini-live.js ---- */
+/* Núcleo común de conexión con Gemini Live, compartido por Live Lab y el entrevistador.
+   Aquí vive lo que no depende de la pantalla: modelos y voces disponibles, token efímero, dirección del WebSocket
+   y la política ante un cierre (reintentar o terminar, con diagnóstico). Cada pantalla aporta solo su interfaz.
+   Uso: GeminiLive.token({clave,modelo,nuevaSesionMs,expiraMs}) · GeminiLive.urlWs(token) · GeminiLive.politicaCierre(evento,estado) */
+(function(root){
+"use strict";
+
+/* Orden de presentación en los desplegables. Cada pantalla conserva su modelo por defecto. */
+const MODELOS=[
+  {id:"gemini-4-live",nota:"Gemini 4 Live"},
+  {id:"gemini-3.8-live",nota:"Gemini 3.8 Live"},
+  {id:"gemini-3.8-live-extended-thinking",nota:"Gemini 3.8 Live · razonamiento ampliado"},
+  {id:"gemini-3.1-flash-live-preview",nota:"Gemini 3.1 Flash Live (vista previa)"},
+  {id:"gemini-2.5-flash-native-audio-preview-12-2025",nota:"Gemini 2.5 Flash · audio nativo (anterior)"}
+];
+const VOCES=["Kore","Charon","Aoede","Puck","Zephyr"];
+const ESPERAS=[1500,4000,9000];          /* reintentos transitorios: 3 intentos con espera progresiva */
+const ESTABLE_MS=120000;                 /* tras 2 minutos conectado, el contador de reintentos se reinicia */
+
+const ENDPOINT_TOKEN="https://generativelanguage.googleapis.com/v1beta/auth_tokens";
+const ENDPOINT_WS="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
+const iso=ms=>new Date(ms).toISOString();
+
+/* Token efímero de un solo uso: la clave solo se usa aquí; la conversación viaja con el token. */
+async function token({clave,modelo,nuevaSesionMs,expiraMs,fetchImpl}){
+  const f=fetchImpl||root.fetch.bind(root), ahora=Date.now();
+  const r=await f(ENDPOINT_TOKEN,{method:"POST",credentials:"omit",cache:"no-store",
+    headers:{"Content-Type":"application/json","x-goog-api-key":clave},
+    body:JSON.stringify({uses:1,newSessionExpireTime:iso(ahora+(nuevaSesionMs||90000)),expireTime:iso(ahora+(expiraMs||12*60000))})});
+  if(!r.ok){
+    let t=""; try{ t=(await r.json())?.error?.message||""; }catch(e){}
+    const d=root.Cuota.http(r.status,t,{modelo,fase:"solicitud del token temporal"});
+    throw Object.assign(new Error(root.Cuota.texto(d)),{diag:d});
+  }
+  const j=await r.json();
+  if(!j.name) throw new Error("Token temporal vacío");
+  return j.name;
+}
+
+const urlWs=tk=>ENDPOINT_WS+encodeURIComponent(tk);
+
+/* Política ante un cierre del WebSocket.
+   evento: {code,reason}. estado: {modelo, listo, reintentos, ultimoOk, permiteReintento}.
+   Devuelve {accion:"reintentar"|"terminar", espera, reintentos, diag}. Un cierre por cuota, clave o modelo nunca se reintenta:
+   reconectar consume más cuota y no lo resuelve. */
+function politicaCierre(evento,estado){
+  const C=root.Cuota, e=estado||{};
+  const diag=C.cierre(evento.code,evento.reason,{modelo:e.modelo,fase:e.listo?"durante la conversación":"al abrir la conexión"});
+  let n=e.reintentos||0;
+  if(e.ultimoOk&&Date.now()-e.ultimoOk>ESTABLE_MS) n=0;
+  if(e.permiteReintento&&diag.reintentable&&n<ESPERAS.length)
+    return {accion:"reintentar",espera:ESPERAS[n],reintentos:n+1,diag};
+  if(diag.reintentable) diag.consejo="Se agotaron los reintentos automáticos. Vuelva a iniciar la sesión; si se repite, cambie de modelo en Configuración o espere unos minutos.";
+  if(diag.cuota) C.pausa(diag.tipo==="cuota-dia"?1800000:(diag.espera||60000),diag.titulo);
+  return {accion:"terminar",espera:0,reintentos:n,diag};
+}
+
+root.GeminiLive={MODELOS,VOCES,ESPERAS,token,urlWs,politicaCierre};
+})(typeof window!=="undefined"?window:globalThis);
+</script>
+<script>
 /* ---- Proveedor local (Ollama); copia de local-ollama.js ---- */
 /* Proveedor local para el entrevistador: Ollama (texto) + reconocimiento y síntesis de voz.
    Ollama recibe y devuelve texto; la voz la aportan el STT y el TTS elegidos:
@@ -1050,6 +1112,7 @@ const CASOS = {
   saludo:"Salude, explique el propósito de la conversación y pida que se presente."}
 };
 const $ = id => document.getElementById(id);
+{ const sm=$("modelo"), sv=$("voz"); sm.textContent=""; GeminiLive.MODELOS.forEach(m=>sm.add(new Option(m.id,m.id))); sm.value="gemini-3.8-live"; sv.textContent=""; GeminiLive.VOCES.forEach(v=>sv.add(new Option(v,v))); }
 CASOS.yogur = {
  "n": "Test de conceptos (yogur) · investigación de mercados",
  "rol": "Entrevistadora de investigación de mercados",
@@ -1259,14 +1322,7 @@ const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/,"Z");
 const norm = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
 const mmss = s => String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
 
-async function token(clave, min){
-  const ahora = Date.now();
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens",{method:"POST",credentials:"omit",cache:"no-store",
-    headers:{"Content-Type":"application/json","x-goog-api-key":clave},
-    body:JSON.stringify({uses:1,newSessionExpireTime:iso(ahora+120000),expireTime:iso(ahora+(min+2)*60000)})});
-  if(!r.ok){ let t=""; try{t=(await r.json())?.error?.message||""}catch(e){} const d=Cuota.http(r.status,t,{modelo:$("modelo").value.trim(),fase:"solicitud del token temporal"}); throw Object.assign(new Error(Cuota.texto(d)),{diag:d}); }
-  return (await r.json()).name;
-}
+const token = (clave, min) => GeminiLive.token({clave,modelo:$("modelo").value.trim(),nuevaSesionMs:120000,expiraMs:(min+2)*60000});
 function pintaLog(){
   $("log").textContent = "";
   for(const x of trozos){ const d=document.createElement("p"); d.className="t "+(x.quien==="IA"?"ia":""); const b=document.createElement("b"); b.textContent=(x.quien==="IA"?"Asistente":"Persona")+" · "+mmss(x.t); d.append(b,x.quien==="IA"?x.texto:CLV.nodo(x.texto,"t"+trozos.indexOf(x),trozos.indexOf(x)<trozos.length-1)); $("log").append(d); }
@@ -1335,7 +1391,7 @@ async function iniciar(){
       for(const p of c.modelTurn?.parts||[]) if(p.inlineData?.mimeType?.startsWith("audio/pcm")) reproduce(p.inlineData.data);
     };
     ws.onerror=()=>estado("Error de conexión con Google.");
-    ws.onclose=ev=>{ const d=Cuota.cierre(ev.code,ev.reason,{modelo:$("modelo").value.trim(),fase:activo?"durante la entrevista":"al abrir la conexión"}); if(d.cuota) Cuota.pausa(d.tipo==="cuota-dia"?1800000:(d.espera||60000),d.titulo); parar(activo||ev.code!==1000?"Sesión cerrada por Google.":"Sesión cerrada.",ev.code===1000?null:d); };
+    ws.onclose=ev=>{ const pol=GeminiLive.politicaCierre(ev,{modelo:$("modelo").value.trim(),listo:activo,permiteReintento:false}); parar(activo||ev.code!==1000?"Sesión cerrada por Google.":"Sesión cerrada.",ev.code===1000?null:pol.diag); };
   }catch(e){ parar(e.name==="NotAllowedError"?"Permita el acceso al micrófono.":e.message,e.diag); }
 }
 function empezar(min){
