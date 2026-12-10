@@ -51,7 +51,7 @@ a{color:var(--ink)}a:hover{color:var(--acc)}
 <ul>
 <li><strong>Modelo de lenguaje (Ollama):</strong> local. La aplicación solo admite direcciones <code>localhost</code> y <code>127.0.0.1</code>.</li>
 <li><strong>Reconocimiento de voz:</strong> si se elige el del navegador, en Chrome el audio lo procesa Google y el modo no es íntegramente local. Para que el audio no salga del equipo debe usarse un servidor de transcripción local compatible con OpenAI (por ejemplo, faster-whisper-server).</li>
-<li><strong>Síntesis de voz:</strong> se emplean preferentemente las voces instaladas en el sistema; un servidor local compatible con OpenAI es opcional. Las voces «online» de algunos navegadores envían el texto a la nube.</li>
+<li><strong>Síntesis de voz:</strong> por defecto se emplea una voz instalada en el sistema. La persona usuaria puede elegir otra en Configuración; las voces «en línea» (por ejemplo, las «Natural» de Edge) suenan más humanas, pero envían al proveedor de la voz el texto que dice el asistente, y la aplicación lo indica al elegirlas. Un servidor local compatible con OpenAI es opcional.</li>
 </ul>
 <p>La página muestra en cada configuración el destino real de los datos y lo incorpora a la confirmación de consentimiento.</p>
 

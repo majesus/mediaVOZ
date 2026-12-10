@@ -65,7 +65,7 @@ function valida(o){
   if(typeof o.voz==="string"&&VOCES.includes(o.voz)) r.voz=o.voz;
   if(typeof o.proveedor==="string"&&PROVEEDORES.includes(o.proveedor)) r.proveedor=o.proveedor;
   if(o.local&&typeof o.local==="object"){
-    const l={}; for(const k of ["url","modelo","stt","sttUrl","sttModelo","tts","ttsUrl","ttsModelo","ttsVoz"]) if(typeof o.local[k]==="string"&&o.local[k].length<=200) l[k]=o.local[k];
+    const l={}; for(const k of ["url","modelo","stt","sttUrl","sttModelo","tts","ttsUrl","ttsModelo","ttsVoz","vozSis"]) if(typeof o.local[k]==="string"&&o.local[k].length<=200) l[k]=o.local[k];
     r.local=l;
   }
   return r;

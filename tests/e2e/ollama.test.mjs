@@ -120,3 +120,31 @@ test("las direcciones remotas se rechazan antes de enviar nada", async () => {
   assert.equal(llamadas.tags, 0);
   await ctx.close();
 });
+
+test("voz del sistema: se lista con su procedencia, se avisa de la voz en línea, se prueba y se recuerda", async () => {
+  const ctx = await nav.newContext({ permissions: ["microphone"] });
+  await ctx.addInitScript(() => {
+    const V = [{ name: "Voz Local", lang: "es-ES", localService: true }, { name: "Voz Natural en línea", lang: "es-ES", localService: false }];
+    window.__habladas = [];
+    window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+    Object.defineProperty(window, "speechSynthesis", { value: { getVoices: () => V, speak(u) { window.__habladas.push({ t: u.text, v: u.voice && u.voice.name }); }, cancel() {}, addEventListener() {} }, configurable: true });
+  });
+  const p = await ctx.newPage();
+  await p.goto(srv.url + "/entrevistador-voz/entrevistador.html");
+  await p.click("#btnCfg");
+  await p.selectOption("#prov", "ollama");
+  const opciones = await p.evaluate(() => [...document.querySelectorAll("#ttsVozSis option")].map(o => o.textContent));
+  assert.ok(opciones.some(t => /Voz Local.*local/.test(t)) && opciones.some(t => /Voz Natural en línea.*en línea/.test(t)));
+  assert.equal(await p.isVisible("#ttsSis"), true);
+  assert.doesNotMatch(await p.textContent("#provNota"), /voz elegida es en línea/);
+  await p.selectOption("#ttsVozSis", "Voz Natural en línea");
+  assert.match(await p.textContent("#provNota"), /voz elegida es en línea/);
+  assert.match(await p.textContent("#consDest"), /Voz Natural en línea.*en línea/);
+  await p.click("#ttsProbar");
+  assert.equal(await p.evaluate(() => window.__habladas.at(-1).v), "Voz Natural en línea");
+  const otra = await ctx.newPage();
+  await otra.goto(srv.url + "/entrevistador-voz/entrevistador.html");
+  await otra.click("#btnCfg");
+  assert.equal(await otra.inputValue("#ttsVozSis"), "Voz Natural en línea");
+  await ctx.close();
+});
