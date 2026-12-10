@@ -129,6 +129,7 @@ mediaVOZ/
 ├── SECURITY.md            Política de seguridad y medidas aplicadas
 ├── tests/                 Pruebas unitarias (node:test) y de navegador (Playwright)
 ├── cuota.js               Diagnóstico de cuota y errores de Gemini
+├── gemini-live.js        Núcleo común de Gemini Live: modelos, voces, token efímero y política de cierre (Live Lab y entrevistador)
 ├── local-ollama.js        Proveedor local: Ollama, STT y TTS (copia embebida en el entrevistador)
 ├── scripts/sincroniza.mjs Mantiene las copias embebidas; las pruebas fallan si se desincronizan
 ├── piloto-empresas.html   Interfaz

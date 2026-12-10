@@ -31,6 +31,7 @@ export async function simulaGoogle(ctx, { code = 1011, reason = "", cierraTras =
   await ctx.addInitScript(({ code, reason, cierraTras }) => {
     window.__sockets = 0;
     window.WebSocket = class {
+      static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
       constructor() { window.__sockets++; this.readyState = 0; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); setTimeout(() => { this.readyState = 3; this.onclose && this.onclose({ code, reason }); }, cierraTras); }, 40); }
       send() {} close() {}
     };
