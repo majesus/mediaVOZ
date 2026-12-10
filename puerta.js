@@ -34,5 +34,33 @@ function crea(o){
   };
   return M;
 }
-root.Puerta={crea,NIVEL};
+/* Guardia anti-eco y de interrupción: mientras suena el asistente, el micrófono solo se envía si la persona habla de verdad por encima
+   (≥180 ms sobre el umbral de la sensibilidad elegida); si no, se envía silencio. Así el eco de los altavoces no interrumpe al asistente.
+   Al abrirse, entrega también los últimos 240 ms para no perder el comienzo de la frase. Misma lógica en Live Lab y en el entrevistador. */
+const UMBRAL_INTERRUPCION={high:0.018,medium:0.035,low:0.055};
+const nivelDe=b=>{const v=new Int16Array(b);let q=0;for(let i=0;i<v.length;i++){const d=v[i]/32768;q+=d*d}return Math.sqrt(q/Math.max(1,v.length))};
+function guardia(o){
+  o=o||{};
+  const G={interrumpe:o.interrumpe!==false,umbral:UMBRAL_INTERRUPCION[o.sensibilidad]||UMBRAL_INTERRUPCION.medium,abierta:false,voz:0,pendiente:[],ultimaReproduccion:-Infinity};
+  G.proceso=(buffer,reproduciendo,ahora)=>{
+    const t=ahora===undefined?performance.now():ahora;
+    if(reproduciendo) G.ultimaReproduccion=t;
+    const guardado=reproduciendo||t-G.ultimaReproduccion<180;
+    if(!guardado){
+      /* Si la persona empezó a responder mientras sonaba el final del asistente, se entrega ese comienzo en lugar de descartarlo. */
+      const retenido=!G.abierta&&G.pendiente.some(b=>nivelDe(b)>=G.umbral*0.5)?G.pendiente:[];
+      G.pendiente=[];G.voz=0;G.abierta=false;return [...retenido,buffer];
+    }
+    if(!G.interrumpe) return [new ArrayBuffer(buffer.byteLength)];
+    if(G.abierta) return [buffer];
+    const r=nivelDe(buffer),dur=buffer.byteLength/32;
+    G.voz=r>=G.umbral?G.voz+dur:0;
+    G.pendiente.push(buffer);
+    while(G.pendiente.length>Math.ceil(240/dur)) G.pendiente.shift();
+    if(G.voz>=180){G.abierta=true;const p=G.pendiente;G.pendiente=[];return p}
+    return [new ArrayBuffer(buffer.byteLength)];
+  };
+  return G;
+}
+root.Puerta={crea,guardia,NIVEL,UMBRAL_INTERRUPCION};
 })(typeof window!=="undefined"?window:globalThis);

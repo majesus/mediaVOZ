@@ -47,3 +47,19 @@ test("el proveedor local y su configuración se recuerdan, y no se guarda ningun
   assert.equal(await otra.inputValue("#clave"), "");
   await ctx.close();
 });
+
+test("Live Lab ofrece el selector de proveedor y lleva al entrevistador con Ollama ya seleccionado", async () => {
+  const ctx = await nav.newContext({ permissions: ["microphone"] });
+  const lab = await abre(ctx, "/piloto-empresas.html");
+  await lab.click("#settings");
+  assert.equal(await lab.evaluate(() => [...document.querySelectorAll("#prov option")].map(o => o.value + ":" + o.disabled).join(",")), "google:false,ollama:false,openai:true");
+  assert.equal(await lab.isVisible("#provIr"), false);
+  await lab.selectOption("#prov", "ollama");
+  assert.equal(await lab.isVisible("#provIr"), true);
+  assert.equal(await lab.inputValue("#prov"), "google", "Live Lab sigue usando Gemini: el selector no queda en un valor que no aplica");
+  await Promise.all([lab.waitForURL(/entrevistador\.html/), lab.click("#provAbre")]);
+  await lab.click("#btnCfg");
+  assert.equal(await lab.inputValue("#prov"), "ollama");
+  assert.equal(await lab.isVisible("#cfgLocal"), true);
+  await ctx.close();
+});

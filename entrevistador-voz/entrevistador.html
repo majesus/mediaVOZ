@@ -1188,7 +1188,35 @@ function crea(o){
   };
   return M;
 }
-root.Puerta={crea,NIVEL};
+/* Guardia anti-eco y de interrupción: mientras suena el asistente, el micrófono solo se envía si la persona habla de verdad por encima
+   (≥180 ms sobre el umbral de la sensibilidad elegida); si no, se envía silencio. Así el eco de los altavoces no interrumpe al asistente.
+   Al abrirse, entrega también los últimos 240 ms para no perder el comienzo de la frase. Misma lógica en Live Lab y en el entrevistador. */
+const UMBRAL_INTERRUPCION={high:0.018,medium:0.035,low:0.055};
+const nivelDe=b=>{const v=new Int16Array(b);let q=0;for(let i=0;i<v.length;i++){const d=v[i]/32768;q+=d*d}return Math.sqrt(q/Math.max(1,v.length))};
+function guardia(o){
+  o=o||{};
+  const G={interrumpe:o.interrumpe!==false,umbral:UMBRAL_INTERRUPCION[o.sensibilidad]||UMBRAL_INTERRUPCION.medium,abierta:false,voz:0,pendiente:[],ultimaReproduccion:-Infinity};
+  G.proceso=(buffer,reproduciendo,ahora)=>{
+    const t=ahora===undefined?performance.now():ahora;
+    if(reproduciendo) G.ultimaReproduccion=t;
+    const guardado=reproduciendo||t-G.ultimaReproduccion<180;
+    if(!guardado){
+      /* Si la persona empezó a responder mientras sonaba el final del asistente, se entrega ese comienzo en lugar de descartarlo. */
+      const retenido=!G.abierta&&G.pendiente.some(b=>nivelDe(b)>=G.umbral*0.5)?G.pendiente:[];
+      G.pendiente=[];G.voz=0;G.abierta=false;return [...retenido,buffer];
+    }
+    if(!G.interrumpe) return [new ArrayBuffer(buffer.byteLength)];
+    if(G.abierta) return [buffer];
+    const r=nivelDe(buffer),dur=buffer.byteLength/32;
+    G.voz=r>=G.umbral?G.voz+dur:0;
+    G.pendiente.push(buffer);
+    while(G.pendiente.length>Math.ceil(240/dur)) G.pendiente.shift();
+    if(G.voz>=180){G.abierta=true;const p=G.pendiente;G.pendiente=[];return p}
+    return [new ArrayBuffer(buffer.byteLength)];
+  };
+  return G;
+}
+root.Puerta={crea,guardia,NIVEL,UMBRAL_INTERRUPCION};
 })(typeof window!=="undefined"?window:globalThis);
 </script>
 <script>
@@ -1467,13 +1495,14 @@ $("lcfg").onclick = () => $("fcfg").click();
 $("fcfg").onchange = async e => { try{ const o=JSON.parse(await e.target.files[0].text()); CAMPOS.forEach(f=>{ if(o[f]!==undefined) $(f).value=o[f]; }); LOCAL_CAMPOS.forEach(f=>{ if(typeof o[f]==="string") $(f).value=o[f]; }); aplicaProveedor(); if(o.caso && CASOS[o.caso]) $("caso").value=o.caso; vista(); }catch{ estado("El archivo de configuración no es válido."); } e.target.value=""; };
 
 // ───────── Conexión con Gemini Live ─────────
-let anIn, anOut, ondas, rafOndas=0, ultimaVoz=0, finAgente=0, dudReg=[], faltasReg=[], registrados=new Set(), cerrando=false, textoTurno="", ordenAsignado=null, ws, ctxIn, ctxOut, stream, nodo, siguiente=0, fuentes=[], trozos=[], activo=false, t0=0, reloj, tope;
+let claveSes="", handleSes=null, reintentosWs=0, ultimoOkWs=0, empezado=false, reconectando=false, goAwayT=0, goAwayPend=false, minSes=0, instrSes="", GU=null, anIn, anOut, ondas, rafOndas=0, ultimaVoz=0, finAgente=0, dudReg=[], faltasReg=[], registrados=new Set(), cerrando=false, textoTurno="", ordenAsignado=null, ws, ctxIn, ctxOut, stream, nodo, siguiente=0, fuentes=[], trozos=[], activo=false, t0=0, reloj, tope;
 ondas=Ondas.crea($("ondas")); ondas.reposo();
 const estado = (t, vivo) => { $("txtEstado").textContent=t; $("punto").className = vivo ? "on" : ""; };
 const WORKLET = `registerProcessor('cap', class extends AudioWorkletProcessor {
-  process(i){ const c=i[0][0]; if(c){ const p=new Int16Array(c.length);
-    for(let k=0;k<c.length;k++){ const s=Math.max(-1,Math.min(1,c[k])); p[k]=s<0?s*32768:s*32767; }
-    this.port.postMessage(p.buffer,[p.buffer]); } return true; } });`;
+  constructor(){ super(); this.b=new Float32Array(480); this.n=0; }
+  process(i){ const c=i[0][0]; if(c){ for(let k=0;k<c.length;k++){ this.b[this.n++]=c[k];
+    if(this.n===480){ const p=new Int16Array(480); for(let j=0;j<480;j++){ const s=Math.max(-1,Math.min(1,this.b[j])); p[j]=s<0?s*32768:s*32767; }
+      this.port.postMessage(p.buffer,[p.buffer]); this.n=0; } } } return true; } });`;
 const b64 = buf => { let s=""; const u=new Uint8Array(buf); for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode(...u.subarray(i,i+0x8000)); return btoa(s); };
 const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/,"Z");
 const norm = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
@@ -1517,6 +1546,56 @@ function reproduce(datos){
 }
 const callar = () => { fuentes.forEach(s=>{try{s.stop()}catch{}}); fuentes=[]; siguiente=0; };
 
+/* Mensaje de configuración. Con handle, la sesión se reanuda con su contexto (reconexión o aviso de fin de conexión del proveedor). */
+function setupMsg(){ return {setup:{model:"models/"+$("modelo").value.trim(),
+  generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:$("voz").value}}}},
+  systemInstruction:{parts:[{text:instrSes}]},inputAudioTranscription:{},outputAudioTranscription:{},
+  realtimeInputConfig:{activityHandling:"START_OF_ACTIVITY_INTERRUPTS",automaticActivityDetection:{disabled:false,startOfSpeechSensitivity:$("ruido").value==="off"?"START_SENSITIVITY_LOW":"START_SENSITIVITY_HIGH",endOfSpeechSensitivity:"END_SENSITIVITY_HIGH",prefixPaddingMs:120,silenceDurationMs:parseInt($("pausa").value,10)||900}},
+  contextWindowCompression:{slidingWindow:{}},
+  sessionResumption:handleSes?{handle:handleSes}:{}}}; }
+function conecta(tk){
+  const mio=ws=new WebSocket(GeminiLive.urlWs(tk));
+  mio.onopen=()=>mio.send(JSON.stringify(setupMsg()));
+  mio.onmessage=async ev=>{
+    const m=JSON.parse(typeof ev.data==="string"?ev.data:await ev.data.text());
+    if(ws!==mio) return;
+    if(m.error){ const d=Cuota.http(Number(m.error.code)||0,m.error.message||"desconocido",{modelo:$("modelo").value.trim(),fase:"conversación"}); parar("Error del proveedor.",d); return; }
+    if(m.setupComplete){ ultimoOkWs=Date.now(); reconectando=false; if(!empezado){ empezado=true; empezar(minSes); } else estado("En directo. Hable con normalidad.",true); }
+    if(m.sessionResumptionUpdate?.resumable&&m.sessionResumptionUpdate.newHandle) handleSes=m.sessionResumptionUpdate.newHandle;
+    if(m.goAway&&activo&&!goAwayPend){
+      /* El proveedor avisa de que cerrará la conexión: se reanuda al terminar el turno del asistente, o poco antes del plazo. */
+      goAwayPend=true; const seg=parseFloat(m.goAway.timeLeft)||30;
+      goAwayT=setTimeout(()=>reconecta(0),Math.max(1500,seg*1000-6000));
+    }
+    const c=m.serverContent; if(!c) return;
+    if(c.interrupted) callar();
+    if(c.inputTranscription?.text){ anota("Tú",c.inputTranscription.text); SIL&&SIL.voz(); }
+    if(c.outputTranscription?.text){ anota("IA",c.outputTranscription.text); textoTurno+=c.outputTranscription.text;
+      const ci=$("cierre").value.trim(); if(ci && !cerrando && norm(textoTurno).includes(norm(ci))) cerrando=true; }
+    if(c.turnComplete){ textoTurno=""; if(cerrando && activo){ activo=false; const resto=Math.max(0,(siguiente-ctxOut.currentTime))*1000; setTimeout(()=>parar("Entrevista finalizada tras la despedida."),resto+1200); }
+      else if(goAwayPend&&activo) reconecta(0); }
+    for(const p of c.modelTurn?.parts||[]) if(p.inlineData?.mimeType?.startsWith("audio/pcm")) reproduce(p.inlineData.data);
+  };
+  mio.onerror=()=>{ if(ws===mio) estado("Error de conexión con Google.",activo); };
+  mio.onclose=ev=>{
+    if(ws!==mio||reconectando) return;
+    const pol=GeminiLive.politicaCierre(ev,{modelo:$("modelo").value.trim(),listo:activo,reintentos:reintentosWs,ultimoOk:ultimoOkWs,permiteReintento:activo&&!!handleSes&&!cerrando});
+    if(pol.accion==="reintentar"){ reintentosWs=pol.reintentos; reconecta(pol.espera); return; }
+    parar(activo||ev.code!==1000?"Sesión cerrada por Google.":"Sesión cerrada.",ev.code===1000?null:pol.diag);
+  };
+}
+/* Reanuda la sesión con un token nuevo (los tokens son de un solo uso) conservando el audio, el reloj y el contexto de la conversación. */
+function reconecta(espera){
+  if(!activo||reconectando||!claveSes||!handleSes) return;
+  reconectando=true; goAwayPend=false; clearTimeout(goAwayT);
+  estado("Reanudando la conexión con Google…",true);
+  setTimeout(async()=>{
+    if(!activo) return;
+    try{ const tk=await token(claveSes,minSes); if(!activo) return; const viejo=ws; conecta(tk); try{ viejo&&viejo.close(); }catch{} }
+    catch(e){ reconectando=false; parar(e.message||"No se pudo reanudar la conexión.",e.diag); }
+  },espera||0);
+}
+
 async function iniciar(){
   if(Local.activo()) return iniciarLocal();
   const clave=$("clave").value.trim();
@@ -1533,25 +1612,9 @@ async function iniciar(){
     ordenAsignado = elementos().length ? barajar(elementos()) : null;
     faltasReg=[]; dudReg=[]; registrados=new Set(); cerrando=false; textoTurno=""; pintaFaltas();
     $("clave").value="";
-    ws=new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token="+encodeURIComponent(tk));
-    ws.onopen=()=>ws.send(JSON.stringify({setup:{model:"models/"+$("modelo").value.trim(),
-      generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:$("voz").value}}}},
-      systemInstruction:{parts:[{text:instrucciones(ordenAsignado)+"\nMantén siempre la misma voz, el mismo timbre y el mismo acento durante toda la entrevista."}]},inputAudioTranscription:{},outputAudioTranscription:{},
-      realtimeInputConfig:{automaticActivityDetection:{disabled:false,startOfSpeechSensitivity:$("ruido").value==="off"?"START_SENSITIVITY_LOW":"START_SENSITIVITY_HIGH",endOfSpeechSensitivity:"END_SENSITIVITY_HIGH",prefixPaddingMs:120,silenceDurationMs:parseInt($("pausa").value,10)||900}}}}));
-    ws.onmessage=async ev=>{
-      const m=JSON.parse(typeof ev.data==="string"?ev.data:await ev.data.text());
-      if(m.error){ const d=Cuota.http(Number(m.error.code)||0,m.error.message||"desconocido",{modelo:$("modelo").value.trim(),fase:"conversación"}); parar("Error del proveedor.",d); return; }
-      if(m.setupComplete) empezar(min);
-      const c=m.serverContent; if(!c) return;
-      if(c.interrupted) callar();
-      if(c.inputTranscription?.text){ anota("Tú",c.inputTranscription.text); SIL&&SIL.voz(); }
-      if(c.outputTranscription?.text){ anota("IA",c.outputTranscription.text); textoTurno+=c.outputTranscription.text;
-        const ci=$("cierre").value.trim(); if(ci && !cerrando && norm(textoTurno).includes(norm(ci))) cerrando=true; }
-      if(c.turnComplete){ textoTurno=""; if(cerrando && activo){ activo=false; const resto=Math.max(0,(siguiente-ctxOut.currentTime))*1000; setTimeout(()=>parar("Entrevista finalizada tras la despedida."),resto+1200); } }
-      for(const p of c.modelTurn?.parts||[]) if(p.inlineData?.mimeType?.startsWith("audio/pcm")) reproduce(p.inlineData.data);
-    };
-    ws.onerror=()=>estado("Error de conexión con Google.");
-    ws.onclose=ev=>{ const pol=GeminiLive.politicaCierre(ev,{modelo:$("modelo").value.trim(),listo:activo,permiteReintento:false}); parar(activo||ev.code!==1000?"Sesión cerrada por Google.":"Sesión cerrada.",ev.code===1000?null:pol.diag); };
+    claveSes=clave; minSes=min; handleSes=null; reintentosWs=0; empezado=false; reconectando=false; goAwayPend=false;
+    instrSes=instrucciones(ordenAsignado)+"\nMantén siempre la misma voz, el mismo timbre y el mismo acento durante toda la entrevista.";
+    conecta(tk);
   }catch(e){ parar(e.name==="NotAllowedError"?"Permita el acceso al micrófono.":e.message,e.diag); }
 }
 const rmsAn=an=>{ const d=new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let q=0; for(const v of d){ const x=(v-128)/128; q+=x*x; } return Math.sqrt(q/d.length); };
@@ -1574,12 +1637,16 @@ function empezar(min){
   reloj=setInterval(()=>$("reloj").textContent=mmss(Math.round((performance.now()-t0)/1000)),500);
   tope=setTimeout(()=>parar("Se alcanzó la duración configurada."),min*60000);
   const fuenteMic=ctxIn.createMediaStreamSource(stream);
+  GU=Puerta.guardia({sensibilidad:"medium",interrumpe:true});
   nodo=new AudioWorkletNode(ctxIn,"cap"); fuenteMic.connect(nodo);
   anIn=ctxIn.createAnalyser(); anIn.fftSize=256; anIn.smoothingTimeConstant=0.5; fuenteMic.connect(anIn);
   ultimaVoz=0; finAgente=performance.now(); cancelAnimationFrame(rafOndas); rafOndas=requestAnimationFrame(bucleOndas);
   let golpes=0; PU=$("ruido").value==="off"?null:Puerta.crea({nivel:$("ruido").value,maxTurno:(parseInt($("maxturno").value,10)||40)*1000,hang:500,alForzar:()=>estado("Ruido continuo detectado: se ha ignorado para no esperar indefinidamente.",true)});
   nodo.port.onmessage=e=>{
-    const piezas=PU?PU.proceso(e.data,fuentes.length>0):[e.data];
+    if(!GU) return;
+    const agente=fuentes.length>0||(ctxOut&&ctxOut.currentTime<siguiente);
+    /* 1) puerta de ruido; 2) guardia anti-eco: mientras suena el asistente solo se envía una voz fuerte y sostenida (interrupción deliberada). */
+    const piezas=(PU?PU.proceso(e.data,agente):[e.data]).flatMap(x=>GU.proceso(x,agente));
     if(SIL){
       if(PU){ if(PU.abierta) SIL.voz(); }
       else if(fuentes.length===0){ const v=new Int16Array(e.data); let q=0; for(let i=0;i<v.length;i++){ const d=v[i]/32768; q+=d*d; } const rms=Math.sqrt(q/Math.max(1,v.length)); golpes=rms>0.02?golpes+1:Math.max(0,golpes-0.25); if(golpes>=3){ golpes=0; SIL.voz(); } }
@@ -1600,6 +1667,7 @@ function parar(msg,diag){
   if(typeof MOT!=="undefined"&&MOT){ MOT.detiene(); MOT=null; }
   if(SIL){ SIL.detiene(); SIL=null; } PU=null;
   activo=false; callar(); clearInterval(reloj); clearTimeout(tope);
+  clearTimeout(goAwayT); claveSes=""; handleSes=null; empezado=false; reconectando=false; goAwayPend=false; GU=null;
   cancelAnimationFrame(rafOndas); if(ondas) ondas.reposo(); if($("ondasTxt")){ $("ondasTxt").className=""; $("ondasTxt").textContent=""; } anIn=anOut=null;
   if(ws){ ws.onclose=null; try{ws.close()}catch{} }
   stream&&stream.getTracks().forEach(t=>t.stop());

@@ -104,3 +104,61 @@ test("Live Lab: la configuración es un panel lateral no modal y usa las mismas 
   await ctx.close();
   } finally { await nav.close(); }
 });
+
+/* Servidor de Google simulado con registro por conexión, aviso de fin de conexión (GoAway) y reanudación de sesión. */
+async function sesionCompleta(nav, { goAway = false, saludoMs = 3000 } = {}) {
+  const ctx = await nav.newContext({ permissions: ["microphone"] });
+  await ctx.route("**/auth_tokens", r => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ name: "auth_tokens/p" }) }));
+  await ctx.addInitScript(({ goAway, saludoMs }) => {
+    window.__socks = []; window.__ag = null; window.__t = [];
+    window.WebSocket = class {
+      static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+      constructor() { this.readyState = 0; this.bufferedAmount = 0; this.reg = { setup: null, voz: 0, textos: 0 }; window.__socks.push(this.reg); setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 30); }
+      emite(o) { this.onmessage && this.onmessage({ data: JSON.stringify(o) }); }
+      send(t) {
+        let m; try { m = JSON.parse(t); } catch { return; }
+        if (m.setup) {
+          this.reg.setup = m.setup; const primera = window.__socks.length === 1;
+          setTimeout(() => this.emite({ setupComplete: {} }), 20);
+          setTimeout(() => this.emite({ sessionResumptionUpdate: { resumable: true, newHandle: "h" + window.__socks.length } }), 40);
+          if (!primera) return;
+          setTimeout(() => {
+            const n = Math.round(24 * saludoMs), b = new Int16Array(n); for (let i = 0; i < n; i++) b[i] = Math.sin(i / 20) * 6000;
+            let s = ""; const u = new Uint8Array(b.buffer); for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+            window.__ag = { ini: performance.now(), fin: performance.now() + saludoMs };
+            this.emite({ serverContent: { outputTranscription: { text: "Hola, bienvenido." }, modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: btoa(s) } }] } } });
+            if (goAway) setTimeout(() => this.emite({ goAway: { timeLeft: "20s" } }), 400);
+            setTimeout(() => this.emite({ serverContent: { turnComplete: true } }), saludoMs);
+          }, 150);
+        }
+        if (m.realtimeInput?.text) this.reg.textos++;
+        if (m.realtimeInput?.audio) {
+          const bin = atob(m.realtimeInput.audio.data); let q = 0;
+          for (let i = 0; i < bin.length >> 1; i++) { let x = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (x > 32767) x -= 65536; q += (x / 32768) ** 2; }
+          if (Math.sqrt(q / (bin.length >> 1)) > 0.003) { this.reg.voz++; window.__t.push(performance.now()); }
+        }
+      }
+      close() { this.readyState = 3; }
+    };
+  }, { goAway, saludoMs });
+  const p = await ctx.newPage();
+  await p.goto(srv.url + "/entrevistador-voz/entrevistador.html");
+  await p.evaluate(() => { document.querySelector("#clave").value = "AIzaPrueba"; });
+  await p.check("#consent"); await p.click("#ini");
+  return { ctx, p };
+}
+
+test("entrevistador: ante GoAway reanuda la sesión con el identificador, sin repetir el saludo y sin perder el audio", async () => {
+  const nav = await lanza(wav("reanuda.wav", 0.02));
+  try {
+    const { ctx, p } = await sesionCompleta(nav, { goAway: true, saludoMs: 1500 });
+    await p.waitForFunction(() => window.__socks.length >= 2 && window.__socks[1].voz > 5, null, { timeout: 20000 });
+    const r = await p.evaluate(() => ({ n: window.__socks.length, h: window.__socks[1].setup.sessionResumption, c: window.__socks[0].setup.contextWindowCompression, saludos: window.__socks.reduce((a, s) => a + s.textos, 0), estado: document.querySelector("#txtEstado").textContent }));
+    assert.equal(r.n, 2);
+    assert.equal(r.h.handle, "h1");
+    assert.deepEqual(r.c, { slidingWindow: {} });
+    assert.ok(r.saludos <= 1, "el saludo inicial no debe repetirse");
+    assert.match(r.estado, /En directo/);
+    await ctx.close();
+  } finally { await nav.close(); }
+});
