@@ -43,7 +43,7 @@ test("entrevistador: token, setup, transcripciones y cierre", async () => {
   assert.match(url, /^wss:\/\/generativelanguage\.googleapis\.com\/ws\/.*BidiGenerateContentConstrained\?access_token=/);
   assert.doesNotMatch(url, /AIzaPRUEBA/, "la clave no viaja en el WebSocket");
   const s = await setupDe(p);
-  assert.equal(s.model, "models/gemini-3.8-live");
+  assert.equal(s.model, "models/gemini-2.5-flash-native-audio-preview-12-2025");
   assert.deepEqual(s.generationConfig.responseModalities, ["AUDIO"]);
   assert.equal(s.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Kore");
   assert.match(s.systemInstruction.parts[0].text, /ROL:|Eres/);
