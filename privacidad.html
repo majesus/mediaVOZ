@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Privacidad y protección de datos · mediaVOZ</title>
+<style>
+:root{--ink:#171717;--mut:#666;--line:#d6d6d6;--acc:#c91820;--panel:#f5f5f3}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:16px/1.65 Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+header{padding:20px 4vw;border-bottom:1px solid var(--ink)}header a{color:var(--ink);text-decoration:none;font-weight:750;letter-spacing:-.04em;font-size:21px}
+main{max-width:46rem;margin:0 auto;padding:48px 4vw 96px}
+.over{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--acc)}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.08;letter-spacing:-.05em;margin:.3em 0 .5em}
+h2{font-size:21px;letter-spacing:-.03em;margin:2.2em 0 .3em;padding-top:1em;border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:1em 0}th,td{border-top:1px solid var(--line);padding:8px 10px 8px 0;text-align:left;vertical-align:top}th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.nota{background:var(--panel);border-left:3px solid var(--acc);padding:12px 16px;margin:1.5em 0}
+a{color:var(--ink)}a:hover{color:var(--acc)}
+</style></head><body>
+<header><a href="index.html">mediaVOZ</a></header>
+<main>
+<div class="over">Privacidad y protección de datos</div>
+<h1>Qué ocurre con la voz, las transcripciones y las claves</h1>
+<p>mediaVOZ es una aplicación que se ejecuta íntegramente en el navegador de la persona usuaria. No dispone de servidor propio, de cuentas ni de bases de datos centralizadas: <strong>los autores no reciben ni almacenan ningún dato de las sesiones</strong>. Este documento describe los tratamientos que sí se producen y las medidas que debe adoptar quien utilice la aplicación para investigación o con terceros.</p>
+
+<h2>1. Reparto de responsabilidades</h2>
+<p>Quien despliega o utiliza mediaVOZ con personas entrevistadas (investigador, docente, empresa) actúa como <strong>responsable del tratamiento</strong> en el sentido del Reglamento (UE) 2016/679 (RGPD). Google, como proveedor de la API de Gemini, actúa como <strong>encargado del tratamiento</strong> o como responsable independiente según las condiciones del servicio contratado (véase el apartado 4). Los autores del software no tratan datos personales.</p>
+
+<h2>2. Datos tratados y destino</h2>
+<table>
+<tr><th>Dato</th><th>Dónde se procesa</th><th>Conservación</th></tr>
+<tr><td>Audio del micrófono (y vídeo, si se activa la cámara en Vision Desk)</td><td>Se envía en directo a la API de Gemini (Google) para generar la respuesta y la transcripción.</td><td>Ninguna en mediaVOZ. La de Google depende de su política y del nivel de servicio.</td></tr>
+<tr><td>Transcripción de la conversación</td><td>Memoria de la pestaña del navegador. Para las palabras clave y los informes, el texto se envía a un modelo de texto de Gemini.</td><td>Hasta cerrar o recargar la pestaña, salvo que se descargue TXT, CSV o informe.</td></tr>
+<tr><td>Clave API de Gemini</td><td>Memoria de la pestaña. Se emplea solo para pedir un token efímero de un solo uso y para las llamadas de texto.</td><td>Se borra al finalizar la sesión. No se escribe en cookies, <code>localStorage</code> ni archivos.</td></tr>
+<tr><td>Operaciones ficticias de las demostraciones</td><td>IndexedDB del navegador local.</td><td>Hasta pulsar «Vaciar base».</td></tr>
+</table>
+
+<h2>3. Obligaciones de quien entrevista a terceros</h2>
+<p>Antes de realizar entrevistas con personas reales es necesario:</p>
+<ul>
+<li>Informar de forma previa y clara de la finalidad, de que la conversación la conduce una IA, de que el audio y el texto se procesan en Google y de la conservación prevista (arts. 13 y 14 RGPD).</li>
+<li>Obtener un <strong>consentimiento explícito</strong> (art. 6.1.a y 7 RGPD). El entrevistador de voz exige marcar una casilla de confirmación antes de iniciar, pero esa casilla no sustituye al consentimiento informado documentado que corresponda a su proyecto.</li>
+<li>Minimizar los datos: no solicitar datos identificativos ni categorías especiales (art. 9 RGPD) salvo necesidad y base jurídica específicas.</li>
+<li>Realizar, cuando proceda, una evaluación de impacto y consultar al delegado de protección de datos o al comité de ética de su institución.</li>
+<li>Atender los derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad, y custodiar de forma segura y por tiempo limitado los archivos descargados.</li>
+<li>Informar de que el contenido de la entrevista no debe usarse para decisiones automatizadas con efectos jurídicos (art. 22 RGPD) y de que los informes son borradores sujetos a revisión humana (Reglamento (UE) 2024/1689 sobre IA, obligaciones de transparencia).</li>
+</ul>
+
+<h2>4. Proveedor: Google AI Studio</h2>
+<p>Las condiciones de la API de Gemini distinguen entre el <em>nivel gratuito</em> y el <em>nivel de pago</em>. En el nivel gratuito Google puede utilizar el contenido enviado para mejorar sus productos y puede ser revisado por personas; en el nivel de pago, no lo utiliza para entrenar sus modelos. Para entrevistas con personas reales se recomienda un proyecto de pago con un acuerdo de tratamiento de datos adecuado y la verificación de las transferencias internacionales aplicables. Consulte las <a href="https://ai.google.dev/gemini-api/terms" rel="noopener noreferrer">condiciones vigentes</a>.</p>
+
+<h2>5. Seguridad de las claves</h2>
+<ul>
+<li>Cada persona usa <strong>su propia clave</strong>; la aplicación no incluye ninguna.</li>
+<li>La clave solo se emplea para obtener un <em>token efímero</em> de un solo uso con la sesión limitada en el tiempo; la conversación en directo viaja con ese token, no con la clave.</li>
+<li>Restrinja la clave a la <em>Generative Language API</em> en Google Cloud, fije cuotas de gasto y revóquela al terminar.</li>
+<li>Las páginas aplican una política de seguridad de contenidos (CSP) que limita las conexiones salientes a <code>generativelanguage.googleapis.com</code> y no cargan recursos de terceros.</li>
+<li>Si despliega mediaVOZ para uso institucional, sírvala por HTTPS y valore un <em>proxy</em> propio que emita los tokens efímeros con una clave de servidor, de modo que los entrevistados no manejen ninguna clave.</li>
+</ul>
+
+<div class="nota"><strong>Aviso.</strong> Este documento es informativo y no constituye asesoramiento jurídico. Adáptelo con su delegado de protección de datos antes de utilizar la aplicación con personas reales.</div>
+<p><a href="index.html">← Volver a la aplicación</a></p>
+</main></body></html>

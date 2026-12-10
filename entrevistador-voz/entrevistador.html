@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' https://fonts.googleapis.com; connect-src https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; img-src data: blob:; media-src blob: mediastream:; worker-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Live Lab · Entrevistador de voz</title>
 <style>
   :root{--bg:#fff;--ink:#171717;--mut:#666;--acc:#c91820;--line:#d6d6d6;--card:#fff;--panel:#f5f5f3}
@@ -71,7 +72,8 @@
   <p id="resumen"></p>
   <label for="clave">Clave API de Gemini <small>(solo se usa en esta pestaña; no se guarda)</small></label>
   <input id="clave" type="password" autocomplete="off" placeholder="AIza…">
-  <div class="acciones"><button id="ini">Iniciar entrevista</button><button class="sec" id="fin" disabled>Finalizar</button><button class="sec" id="desc" disabled>Descargar transcripción</button><button class="sec" id="csv" disabled>Descargar CSV</button><button class="sec" id="irInf" disabled>Informe ↓</button><button class="sec" id="demo" type="button" title="Carga una conversación escrita a mano para probar el informe sin micrófono">Conversación de ejemplo</button></div>
+  <label class="consent" style="display:flex;gap:.6rem;align-items:flex-start;margin:1rem 0 0;font-weight:400"><input type="checkbox" id="consent" style="margin-top:.25rem"><span>Confirmo que la persona entrevistada ha sido informada de la finalidad, de que conversa con una IA y de que su voz y su texto se procesan en Google (Gemini), y ha dado su consentimiento. <a href="../privacidad.html" target="_blank" rel="noopener">Privacidad y RGPD</a>.</span></label>
+  <div class="acciones"><button id="ini" disabled title="Marque la confirmación de consentimiento">Iniciar entrevista</button><button class="sec" id="fin" disabled>Finalizar</button><button class="sec" id="desc" disabled>Descargar transcripción</button><button class="sec" id="csv" disabled>Descargar CSV</button><button class="sec" id="irInf" disabled>Informe ↓</button><button class="sec" id="demo" type="button" title="Carga una conversación escrita a mano para probar el informe sin micrófono">Conversación de ejemplo</button></div>
   <p id="estado" style="margin-top:1rem"><i id="punto"></i><span id="txtEstado">En espera.</span><span id="reloj" style="margin-left:auto">00:00</span></p>
   <div id="log"><p class="vacio">Aquí aparecerá la conversación.</p></div>
   <div id="falt" class="small"></div>
@@ -1033,10 +1035,11 @@ function parar(msg,diag){
   if(ws){ ws.onclose=null; try{ws.close()}catch{} }
   stream&&stream.getTracks().forEach(t=>t.stop());
   ctxIn&&ctxIn.close().catch(()=>{}); ctxOut&&ctxOut.close().catch(()=>{});
-  $("ini").disabled=false; $("fin").disabled=true; estado((msg||"En espera.")+(trozos.length?" Informe y CSV disponibles con el botón «Informe ↓».":""));
+  $("ini").disabled=!$("consent").checked; $("fin").disabled=true; estado((msg||"En espera.")+(trozos.length?" Informe y CSV disponibles con el botón «Informe ↓».":""));
   let dg=$("diagCuota"); if(!dg){ dg=document.createElement("div"); dg.id="diagCuota"; dg.setAttribute("role","alert"); $("estado").after(dg); }
   if(diag) Cuota.muestra(dg,diag); else { dg.textContent=""; dg.className=""; }
 }
+$("consent").onchange=e=>{ if(!activo) $("ini").disabled=!e.target.checked; };
 $("ini").onclick=iniciar; $("fin").onclick=()=>parar("Entrevista finalizada.");
 $("desc").onclick=()=>descarga("transcripcion.txt",(ordenAsignado ? "Orden asignado: "+ordenAsignado.join(" → ")+"\n\n" : "")+trozos.map(x=>"["+mmss(x.t)+"] "+(x.quien==="IA"?"Asistente":"Persona")+": "+x.texto).join("\n\n")+"\n"+($("faltas").value.trim() ? "\nDATOS QUE LA PERSONA ECHÓ EN FALTA (detección automática; revisar):\n"+(faltasReg.length ? faltasReg.map(t=>"- "+t).join("\n") : "- ninguno detectado")+"\n" : "")+($("dudosas").value.trim() ? "\nRESPUESTAS DUDOSAS O INCOHERENTES (detección automática; el investigador decide su exclusión):\n"+(dudReg.length ? dudReg.map(x=>"- ["+mmss(x.t)+"] "+x.et+": "+x.r).join("\n") : "- ninguna detectada")+"\n" : ""),"text/plain;charset=utf-8");
 </script>
