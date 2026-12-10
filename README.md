@@ -126,6 +126,7 @@ mediaVOZ/
 ├── index.html             Página de presentación del producto
 ├── privacidad.html        Privacidad y protección de datos (RGPD)
 ├── SECURITY.md            Política de seguridad y medidas aplicadas
+├── tests/                 Pruebas unitarias (node:test) y de navegador (Playwright)
 ├── cuota.js               Diagnóstico de cuota y errores de Gemini
 ├── piloto-empresas.html   Interfaz
 ├── piloto-empresas.css    Estilo
@@ -158,6 +159,19 @@ mediaVOZ/
 | La sesión se corta | Límite de nueve minutos por demostración, red inestable o cuota. Si Google cierra con el código 1011 y el mensaje «You exceeded your current quota», la aplicación **no reconecta** (reconectar consumiría más cuota) y muestra un diagnóstico con la respuesta completa del proveedor, copiable. Un cierre 1011 sin mensaje de cuota se reintenta hasta tres veces con espera progresiva |
 | Palabras clave en pausa | Tras un 429 se pausan el tiempo que indica Google; la conversación continúa. Elija otro modelo de texto o desactívelas para ahorrar cuota |
 | Responde a ruidos | Configuración → Interrupciones → *Con filtro* y sensibilidad *Baja* |
+
+---
+
+## Pruebas automatizadas
+
+```bash
+npm ci
+npm run test:unit              # lógica pura: cuota, puerta de ruido, silencio, informe
+npx playwright install chromium
+npm run test:e2e               # navegador con Google simulado: cuota 1011, consentimiento, CSP, móvil
+```
+
+Las pruebas de navegador simulan el WebSocket y el endpoint de tokens de Google, de modo que no necesitan clave ni consumen cuota. Se ejecutan en cada PR mediante GitHub Actions. Con otro navegador instalado, use `CHROME_PATH=/ruta/al/chrome`.
 
 ---
 

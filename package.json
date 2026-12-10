@@ -1,0 +1,14 @@
+{
+  "name": "mediavoz",
+  "private": true,
+  "description": "Pruebas automatizadas de mediaVOZ (la aplicación en sí no tiene dependencias)",
+  "scripts": {
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.test.mjs\""
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  },
+  "engines": { "node": ">=20" }
+}
