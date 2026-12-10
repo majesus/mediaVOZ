@@ -149,7 +149,8 @@ mediaVOZ/
 | «No se pudo obtener token temporal» | Clave mal copiada, cuota agotada o modelo no disponible para tu cuenta |
 | No se oye nada / no te escucha | Permiso de micrófono del navegador; usa `localhost` en lugar de abrir el archivo |
 | «HTTP 503» o «HTTP 429» al generar texto | Modelo saturado o cupo diario agotado: la página prueba otros modelos; si todos fallan, espera o activa la facturación |
-| La sesión se corta | Límite de nueve minutos por demostración, red inestable o cuota |
+| La sesión se corta | Límite de nueve minutos por demostración, red inestable o cuota. Si Google cierra con el código 1011 y el mensaje «You exceeded your current quota», la aplicación **no reconecta** (reconectar consumiría más cuota) y muestra un diagnóstico con la respuesta completa del proveedor, copiable. Un cierre 1011 sin mensaje de cuota se reintenta hasta tres veces con espera progresiva |
+| Palabras clave en pausa | Tras un 429 se pausan el tiempo que indica Google; la conversación continúa. Elija otro modelo de texto o desactívelas para ahorrar cuota |
 | Responde a ruidos | Configuración → Interrupciones → *Con filtro* y sensibilidad *Baja* |
 
 ---

@@ -317,13 +317,23 @@ async function llamaTexto(modelo,clave,prompt,schema,opc){
   try{r=await conRecurso(modelo)}catch(e){if(!e.timeout) throw e; e0=e.message}
   if(r&&r.status===404){const alt=await modeloDisponible(clave);if(!alt||alt===modelo) throw new Error(await errGoogle(r));usado=alt;r=await conRecurso(alt);}
   /* Saturación (503), límite (429), error del servidor (500) o silencio del modelo: se prueban otros modelos de texto mientras quede tiempo */
+  /* Límite de uso (429): se registra una pausa global; en llamadas auxiliares (palabras clave) no se prueban otros modelos,
+     porque cada intento consume cuota y agrava el bloqueo. */
+  if(r&&r.status===429){
+    let t="";try{t=(await r.clone().json())?.error?.message||""}catch(e){}
+    const C=globalThis.Cuota, d=C?C.http(429,t,{modelo:usado}):null;
+    if(C) C.pausa(d.tipo==="cuota-dia"?1800000:(d.espera||60000),d.titulo);
+    if(opc.auxiliar) throw Object.assign(new Error(d?C.texto(d):"Google respondió HTTP 429: "+t),{status:429,diag:d,cuota:true});
+  }
   if(!r||[429,500,503].includes(r.status)){
     if(r) e0=await errGoogle(r);
+    /* Como máximo dos modelos alternativos: limita el consumo de cuota en cascada. */
+    let intentos=0;
     for(const alt of ["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-2.5-flash","gemini-2.5-flash-lite"].filter(m=>m!==modelo&&m!==usado)){
-      if(fin-Date.now()<3000) break;
+      if(fin-Date.now()<3000||intentos>=2) break; intentos++;
       try{const r2=await conRecurso(alt); if(r2.ok||![404,429,500,503].includes(r2.status)){usado=alt;r=r2;break}}catch(e){if(!e.timeout) throw e}
     }
-    if(!r||[429,500,503].includes(r.status)) throw new Error(e0||"Gemini no está disponible en este momento.");
+    if(!r||[429,500,503].includes(r.status)) throw Object.assign(new Error(e0||"Gemini no está disponible en este momento."),{status:r&&r.status,cuota:!!r&&r.status===429});
   }
   if(!r.ok) throw new Error(await errGoogle(r));
   const espera=Math.max(2000,fin-Date.now()),j=await Promise.race([r.json(),new Promise((_,no)=>setTimeout(()=>no(tope("Gemini dejó de responder a mitad de la respuesta.")),espera))]),
@@ -400,13 +410,14 @@ function crea(o){
      "tipo «foco»: tema, motivación, objeción o emoción que conviene profundizar. tipo «dato»: cifra, nombre, plazo, importe o decisión concreta. "+
      "«codigo»: elige el que mejor encaje de esta lista: "+Object.entries(COD).map(([k,v])=>k+" ("+v[0]+")").join(", ")+".\n\nTEXTO DE LA PERSONA:\n"+texto;
     /* Tiempo de espera: 20 s por intento y 45 s en total (la serie 3 con razonamiento bajo); si el modelo elegido no responde, llamaTexto prueba otros. */
-    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true}),52000);
+    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true,auxiliar:true}),52000);
     return valida(texto,r.datos&&r.datos.claves);
   }
   const ESPERAS=[4000,12000,25000];
   /* Cola en serie con separación mínima: nunca hay dos peticiones a la vez, de modo que una ráfaga de turnos no agota el límite por minuto
      y un turno lento no bloquea a los demás (cada uno tiene su propio tope de tiempo). */
-  let cola=Promise.resolve(), ultimo=0; const GAP=1200;
+  /* Separación de 3 s: con los límites por minuto del nivel gratuito, una ráfaga de turnos no debe agotar la cuota del modelo de texto. */
+  let cola=Promise.resolve(), ultimo=0; const GAP=3000;
   const pausa=ms=>new Promise(r=>setTimeout(r,ms));
   function ejecuta(texto,id){
     if(cache.has(texto)||enCurso.has(texto)) return;
@@ -418,10 +429,15 @@ function crea(o){
       cache.set(texto,await analiza(texto)||[]); fallos.delete(texto); M.error="";
       if(o.alCambiar) o.alCambiar();
     }catch(e){
+      /* Cuota (429): sin reintentos automáticos; las palabras clave se pausan el tiempo que indique Google y se reanudan solas en el siguiente turno. */
+      if(e.cuota||e.status===429){
+        const C=globalThis.Cuota, ms=(C&&C.enPausa())||60000, dia=e.diag&&e.diag.tipo==="cuota-dia";
+        M.bloqueo=Date.now()+(dia?1800000:ms);
+        M.error=dia?"Cupo diario del modelo de palabras clave agotado: se pausan 30 min (la conversación sigue). Elija otro modelo en el desplegable.":"Límite por minuto de Gemini: palabras clave en pausa "+Math.ceil(ms/1000)+" s (la conversación sigue).";
+        return;
+      }
       const n=(fallos.get(texto)||0)+1; fallos.set(texto,n);
-      const dia=/per ?day|PerDay|daily/i.test(e.message||"");
-      if(dia){ M.bloqueo=Date.now()+1800000; M.error="Cupo diario de Gemini agotado: las palabras clave se pausan 30 min (el resto sigue funcionando)."; }
-      else if(n<=ESPERAS.length){
+      if(n<=ESPERAS.length){
         const w=ESPERAS[n-1]; M.error="Palabras clave: "+(e.message||"error")+" Reintento "+n+"/"+ESPERAS.length+" en "+Math.round(w/1000)+" s.";
         const h=setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },w); timers.set(id,{texto,h});
       }else M.error="Palabras clave: no se pudo analizar tras "+ESPERAS.length+" reintentos ("+(e.message||"error")+").";
@@ -430,13 +446,13 @@ function crea(o){
   function pide(texto,id){
     if(!M.activo||texto.trim().length<12||cache.has(texto)||enCurso.has(texto)) return;
     if(!o.obtenClave()){ est("Sin clave de Gemini: introdúzcala para marcar palabras clave."); return; }
-    if(Date.now()<(M.bloqueo||0)||(fallos.get(texto)||0)>ESPERAS.length) return;
+    if(Date.now()<(M.bloqueo||0)||(globalThis.Cuota&&globalThis.Cuota.enPausa())||(fallos.get(texto)||0)>ESPERAS.length) return;
     const previo=timers.get(id); if(previo&&previo.texto===texto) return;
     if(previo) clearTimeout(previo.h);
     timers.set(id,{texto,h:setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },300)});
   }
   /* Reintento manual: borra fallos y bloqueos y vuelve a analizar lo pendiente. */
-  M.reintenta=()=>{ fallos.clear(); M.bloqueo=0; M.error=""; timers.forEach(x=>clearTimeout(x.h)); timers.clear(); refresca(); if(o.alCambiar) o.alCambiar(); };
+  M.reintenta=()=>{ fallos.clear(); M.bloqueo=0; if(globalThis.Cuota) globalThis.Cuota.levanta(); M.error=""; timers.forEach(x=>clearTimeout(x.h)); timers.clear(); refresca(); if(o.alCambiar) o.alCambiar(); };
   M.nodo=(texto,id,cerrada)=>{
     const t=String(texto), f=document.createElement("span"), ms=M.activo?cache.get(t):null;
     if(M.activo&&!ms&&cerrada!==false) pide(t,id);
@@ -457,6 +473,137 @@ function crea(o){
 root.Claves={crea};
 })(typeof window!=="undefined"?window:globalThis);
 
+</script>
+<script>
+/* ---- Diagnóstico de cuota; copia de cuota.js ---- */
+/* Diagnóstico de cuota y de errores de Gemini, compartido por Live Lab y el entrevistador de voz.
+   - Clasifica cierres de WebSocket (Live API) y respuestas HTTP (texto y tokens efímeros).
+   - Un cierre por cuota (p. ej. 1011 «You exceeded your current quota») NO se reintenta: reconectar consume más cuota.
+   - Mantiene una pausa global para las llamadas auxiliares (palabras clave) cuando Google responde 429.
+   - Muestra el diagnóstico con el texto íntegro del proveedor, sin innerHTML.
+   Uso: Cuota.cierre(code, reason, ctx) · Cuota.http(status, texto, ctx) · Cuota.muestra(elemento, diag)
+        Cuota.pausa(ms, motivo) · Cuota.enPausa() → ms restantes · Cuota.esperaDe(texto) → ms sugeridos por Google */
+(function(root){
+"use strict";
+const RE_CUOTA=/quota|exceeded|resource[_ ]?exhausted|rate.?limit|too many requests/i;
+const RE_DIA=/per.?day|perday|daily|\bRPD\b|requests per day/i;
+const RE_CLAVE=/api.?key|permission|unauthori[sz]ed|forbidden|PERMISSION_DENIED|UNAUTHENTICATED/i;
+const RE_MODELO=/not found|is not supported|unsupported model|model.*(?:not|unavailable)|NOT_FOUND/i;
+const LIMITES="https://aistudio.google.com/usage";
+const DOC="https://ai.google.dev/gemini-api/docs/rate-limits";
+
+/* Espera sugerida por Google: «retryDelay": "37s"» o «Please retry in 37.2s». */
+function esperaDe(texto){
+  const t=String(texto||"");
+  const m=t.match(/retry(?:Delay)?"?\s*[:=]?\s*"?(\d+(?:\.\d+)?)\s*s/i)||t.match(/retry in (\d+(?:\.\d+)?)\s*s/i);
+  return m?Math.ceil(parseFloat(m[1])*1000):null;
+}
+const seg=ms=>ms>=60000?Math.round(ms/60000)+" min":Math.max(1,Math.round(ms/1000))+" s";
+
+function base(tipo,ctx,detalle,codigo){
+  const d={tipo,cuota:tipo==="cuota"||tipo==="cuota-dia",reintentable:false,espera:null,titulo:"",consejo:"",detalle:String(detalle||"").trim(),codigo:codigo||"",modelo:(ctx&&ctx.modelo)||"",fase:(ctx&&ctx.fase)||""};
+  const modelo=d.modelo?"«"+d.modelo+"»":"el modelo";
+  if(tipo==="cuota-dia"){
+    d.titulo="Cupo diario de Gemini agotado para "+modelo+".";
+    d.consejo="No se reintenta para no consumir más cuota. Elija otro modelo en Configuración, espere al reinicio diario (medianoche, hora del Pacífico) o active la facturación del proyecto en Google AI Studio.";
+  }else if(tipo==="cuota"){
+    d.espera=esperaDe(d.detalle)||60000;
+    d.titulo="Límite de uso de Gemini alcanzado para "+modelo+".";
+    d.consejo="No se reintenta automáticamente para no agravar el límite. Espere "+seg(d.espera)+" antes de volver a iniciar, desactive las palabras clave en directo durante la sesión o elija otro modelo. Si el aviso persiste, revise el panel de uso de AI Studio: el límite diario puede estar agotado.";
+  }else if(tipo==="clave"){
+    d.titulo="Google ha rechazado la clave API.";
+    d.consejo="Compruebe que la clave está bien copiada, que pertenece a un proyecto con la Generative Language API habilitada y que sus restricciones permiten este uso.";
+  }else if(tipo==="modelo"){
+    d.titulo="El modelo "+modelo+" no está disponible para esta clave.";
+    d.consejo="Elija otro modelo en Configuración. La disponibilidad de los modelos de vista previa depende de la cuenta y de la región.";
+  }else if(tipo==="red"){
+    d.reintentable=true;
+    d.titulo="Conexión interrumpida.";
+    d.consejo="Suele deberse a la red o a un corte transitorio del proveedor. Se intentará recuperar la sesión.";
+  }else if(tipo==="proveedor"){
+    d.reintentable=true;
+    d.titulo="Error transitorio del proveedor.";
+    d.consejo="Google ha cerrado la sesión por una incidencia interna. Se intentará recuperar la sesión con espera progresiva.";
+  }else if(tipo==="datos"){
+    d.titulo="Google ha rechazado algún dato o ajuste de la sesión.";
+    d.consejo="Revise el modelo y los ajustes avanzados de Configuración; algunos parámetros no son compatibles con todos los modelos.";
+  }else{
+    d.titulo="La conexión con Gemini se ha cerrado.";
+    d.consejo="Si se repite, cambie de modelo o espere unos minutos.";
+  }
+  return d;
+}
+
+/* Cierre del WebSocket de la Live API. */
+function cierre(code,reason,ctx){
+  code=Number(code)||0; const r=String(reason||"");
+  let tipo;
+  if(RE_CUOTA.test(r)) tipo=RE_DIA.test(r)?"cuota-dia":"cuota";
+  else if(RE_CLAVE.test(r)) tipo="clave";
+  else if(RE_MODELO.test(r)) tipo="modelo";
+  else if(code===1007) tipo="datos";
+  else if(code===1008) tipo=r?"otro":"clave";
+  else if(code===1006||code===1001) tipo="red";
+  else if(code===1011||code===1013||code===1012) tipo="proveedor";
+  else tipo="otro";
+  return base(tipo,ctx,r,"WebSocket "+(code||"desconocido"));
+}
+
+/* Respuesta HTTP de la API (texto o token efímero). */
+function http(status,texto,ctx){
+  const t=String(texto||""); let tipo;
+  if(status===429||RE_CUOTA.test(t)) tipo=RE_DIA.test(t)?"cuota-dia":"cuota";
+  else if(status===401||status===403||(status===400&&RE_CLAVE.test(t))) tipo="clave";
+  else if(status===404) tipo="modelo";
+  else if(status>=500) tipo="proveedor";
+  else tipo="otro";
+  return base(tipo,ctx,t,"HTTP "+status);
+}
+
+/* Pausa global de llamadas auxiliares (palabras clave) tras un 429. */
+let pausaHasta=0, pausaMotivo="";
+function pausa(ms,motivo){ const h=Date.now()+Math.max(0,ms||0); if(h>pausaHasta){pausaHasta=h;pausaMotivo=motivo||""} }
+const enPausa=()=>Math.max(0,pausaHasta-Date.now());
+const motivoPausa=()=>enPausa()?pausaMotivo:"";
+function levanta(){pausaHasta=0;pausaMotivo=""}
+
+/* Texto plano del diagnóstico (registro, consola, TXT). */
+function texto(d){
+  return d.titulo+" "+d.consejo+(d.detalle||d.codigo?" Detalle: "+[d.codigo,d.modelo&&("modelo "+d.modelo),d.fase,d.detalle].filter(Boolean).join(" · ")+".":"");
+}
+
+/* Panel de diagnóstico: título, consejo, enlace a límites y respuesta íntegra del proveedor en un desplegable copiable. */
+function muestra(el,d){
+  if(!el) return;
+  el.textContent="";
+  el.classList.add("diag"); el.dataset.tipo=d.tipo;
+  const t=document.createElement("strong"); t.textContent=d.titulo;
+  const c=document.createElement("span"); c.textContent=" "+d.consejo+" ";
+  el.append(t,c);
+  if(d.cuota){ const a=document.createElement("a"); a.href=LIMITES; a.target="_blank"; a.rel="noopener noreferrer"; a.textContent="Ver uso en AI Studio"; const b=document.createElement("a"); b.href=DOC; b.target="_blank"; b.rel="noopener noreferrer"; b.textContent="Límites de la API"; el.append(a," · ",b); }
+  if(d.detalle||d.codigo){
+    const det=document.createElement("details"), s=document.createElement("summary"), pre=document.createElement("pre"), cp=document.createElement("button");
+    s.textContent="Respuesta completa del proveedor";
+    pre.textContent=[d.codigo&&("Código: "+d.codigo),d.modelo&&("Modelo: "+d.modelo),d.fase&&("Fase: "+d.fase),"Hora: "+new Date().toLocaleString("es-ES"),"Mensaje: "+(d.detalle||"(sin mensaje)")].filter(Boolean).join("\n");
+    cp.type="button"; cp.className="quiet"; cp.textContent="Copiar diagnóstico";
+    cp.onclick=()=>{ try{ navigator.clipboard.writeText(pre.textContent); cp.textContent="Copiado"; setTimeout(()=>cp.textContent="Copiar diagnóstico",1500);}catch(e){} };
+    det.append(s,pre,cp); el.append(det);
+  }
+}
+
+/* Estilo mínimo del panel, válido para ambas páginas. */
+if(typeof document!=="undefined"&&!document.getElementById("diag-css")){
+  const st=document.createElement("style"); st.id="diag-css";
+  st.textContent=".diag{display:block;border-left:3px solid #c91820;padding:10px 12px;margin:12px 0;background:rgba(201,24,32,.05);line-height:1.5;text-align:left}"+
+   ".diag strong{display:block;margin-bottom:2px}.diag a{color:inherit;text-decoration:underline}"+
+   ".diag details{margin-top:8px}.diag summary{cursor:pointer;font-size:.9em}"+
+   ".diag pre{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:8px 0;padding:8px;background:rgba(0,0,0,.04)}"+
+   ".diag button{font-size:12px;padding:2px 0}";
+  (document.head||document.documentElement).appendChild(st);
+}
+
+root.Cuota={cierre,http,esperaDe,pausa,enPausa,motivoPausa,levanta,texto,muestra,RE_CUOTA,RE_DIA};
+})(typeof window!=="undefined"?window:globalThis);
 </script>
 <script>
 /* ---- Puerta de ruido; copia de puerta.js ---- */
@@ -783,7 +930,7 @@ async function token(clave, min){
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens",{method:"POST",credentials:"omit",cache:"no-store",
     headers:{"Content-Type":"application/json","x-goog-api-key":clave},
     body:JSON.stringify({uses:1,newSessionExpireTime:iso(ahora+120000),expireTime:iso(ahora+(min+2)*60000)})});
-  if(!r.ok) throw new Error("Google no emitió el token (HTTP "+r.status+"). Revise la clave y el acceso a Gemini Live.");
+  if(!r.ok){ let t=""; try{t=(await r.json())?.error?.message||""}catch(e){} const d=Cuota.http(r.status,t,{modelo:$("modelo").value.trim(),fase:"solicitud del token temporal"}); throw Object.assign(new Error(Cuota.texto(d)),{diag:d}); }
   return (await r.json()).name;
 }
 function pintaLog(){
@@ -842,6 +989,7 @@ async function iniciar(){
       realtimeInputConfig:{automaticActivityDetection:{disabled:false,startOfSpeechSensitivity:"START_SENSITIVITY_LOW",endOfSpeechSensitivity:"END_SENSITIVITY_HIGH",prefixPaddingMs:120,silenceDurationMs:parseInt($("pausa").value,10)||900}}}}));
     ws.onmessage=async ev=>{
       const m=JSON.parse(typeof ev.data==="string"?ev.data:await ev.data.text());
+      if(m.error){ const d=Cuota.http(Number(m.error.code)||0,m.error.message||"desconocido",{modelo:$("modelo").value.trim(),fase:"conversación"}); parar("Error del proveedor.",d); return; }
       if(m.setupComplete) empezar(min);
       const c=m.serverContent; if(!c) return;
       if(c.interrupted) callar();
@@ -852,8 +1000,8 @@ async function iniciar(){
       for(const p of c.modelTurn?.parts||[]) if(p.inlineData?.mimeType?.startsWith("audio/pcm")) reproduce(p.inlineData.data);
     };
     ws.onerror=()=>estado("Error de conexión con Google.");
-    ws.onclose=()=>parar("Sesión cerrada.");
-  }catch(e){ parar(e.name==="NotAllowedError"?"Permita el acceso al micrófono.":e.message); }
+    ws.onclose=ev=>{ const d=Cuota.cierre(ev.code,ev.reason,{modelo:$("modelo").value.trim(),fase:activo?"durante la entrevista":"al abrir la conexión"}); if(d.cuota) Cuota.pausa(d.tipo==="cuota-dia"?1800000:(d.espera||60000),d.titulo); parar(activo||ev.code!==1000?"Sesión cerrada por Google.":"Sesión cerrada.",ev.code===1000?null:d); };
+  }catch(e){ parar(e.name==="NotAllowedError"?"Permita el acceso al micrófono.":e.message,e.diag); }
 }
 function empezar(min){
   activo=true; t0=performance.now(); estado("En directo. Hable con normalidad.",true); $("fin").disabled=false; $("log").textContent="";
@@ -879,13 +1027,15 @@ function empezar(min){
     alCerrar:()=>parar("Entrevista finalizada por silencio prolongado.")
   });
 }
-function parar(msg){
+function parar(msg,diag){
   if(SIL){ SIL.detiene(); SIL=null; } PU=null;
   activo=false; callar(); clearInterval(reloj); clearTimeout(tope);
   if(ws){ ws.onclose=null; try{ws.close()}catch{} }
   stream&&stream.getTracks().forEach(t=>t.stop());
   ctxIn&&ctxIn.close().catch(()=>{}); ctxOut&&ctxOut.close().catch(()=>{});
   $("ini").disabled=false; $("fin").disabled=true; estado((msg||"En espera.")+(trozos.length?" Informe y CSV disponibles con el botón «Informe ↓».":""));
+  let dg=$("diagCuota"); if(!dg){ dg=document.createElement("div"); dg.id="diagCuota"; dg.setAttribute("role","alert"); $("estado").after(dg); }
+  if(diag) Cuota.muestra(dg,diag); else { dg.textContent=""; dg.className=""; }
 }
 $("ini").onclick=iniciar; $("fin").onclick=()=>parar("Entrevista finalizada.");
 $("desc").onclick=()=>descarga("transcripcion.txt",(ordenAsignado ? "Orden asignado: "+ordenAsignado.join(" → ")+"\n\n" : "")+trozos.map(x=>"["+mmss(x.t)+"] "+(x.quien==="IA"?"Asistente":"Persona")+": "+x.texto).join("\n\n")+"\n"+($("faltas").value.trim() ? "\nDATOS QUE LA PERSONA ECHÓ EN FALTA (detección automática; revisar):\n"+(faltasReg.length ? faltasReg.map(t=>"- "+t).join("\n") : "- ninguno detectado")+"\n" : "")+($("dudosas").value.trim() ? "\nRESPUESTAS DUDOSAS O INCOHERENTES (detección automática; el investigador decide su exclusión):\n"+(dudReg.length ? dudReg.map(x=>"- ["+mmss(x.t)+"] "+x.et+": "+x.r).join("\n") : "- ninguna detectada")+"\n" : ""),"text/plain;charset=utf-8");
