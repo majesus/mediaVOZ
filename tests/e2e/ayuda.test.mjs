@@ -42,3 +42,15 @@ test("el modelo inicial del entrevistador es el de menor coste documentado", asy
   assert.equal(await p.evaluate(() => document.querySelector("#modelo").value), "gemini-2.5-flash-native-audio-preview-12-2025");
   await ctx.close();
 });
+
+test("la ayuda de Ollama usa la dirección y el puerto configurados", async () => {
+  const ctx = await nav.newContext();
+  const p = await ctx.newPage();
+  await p.goto(srv.url + "/entrevistador-voz/entrevistador.html");
+  await p.click("#btnCfg");
+  await p.selectOption("#prov", "ollama");
+  await p.fill("#olUrl", "http://localhost:11435");
+  await p.click("#ayAbre");
+  assert.equal(await p.textContent(".ayUrl"), "http://localhost:11435");
+  await ctx.close();
+});

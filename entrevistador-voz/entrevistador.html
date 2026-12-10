@@ -235,7 +235,7 @@
         <div role="tabpanel" id="cors-lin" aria-labelledby="tab-lin" hidden><div class="cod"><pre class="ayCors" data-so="lin"></pre><button type="button" data-copia>Copiar</button></div><p>Se abrirá un editor: pegue las dos líneas indicadas, guarde y reinicie el servicio.</p><div class="cod"><pre>sudo systemctl restart ollama</pre><button type="button" data-copia>Copiar</button></div></div>
       </li>
       <li class="paso"><b>Conectar y empezar</b>
-        <p>Abra <b>http://localhost:11434</b> en el navegador: debe mostrar «Ollama is running». Después, en esta pantalla, pulse <b>Buscar modelos</b>, elija el modelo descargado y comience la entrevista.</p>
+        <p>Abra <b class="ayUrl">http://localhost:11434</b> en el navegador: debe mostrar «Ollama is running». Después, en esta pantalla, pulse <b>Buscar modelos</b>, elija el modelo descargado y comience la entrevista.</p>
       </li>
     </ol>
     <div class="nota"><b>Privacidad.</b> El texto de la conversación no sale de su equipo. El reconocimiento de voz del navegador, en Chrome, sí envía el audio a Google; para que nada salga, utilice un servidor de transcripción local compatible con OpenAI.</div>
@@ -1727,6 +1727,7 @@ for(const id of LOCAL_CAMPOS) $(id).addEventListener("change",()=>{ aplicaProvee
     const m=($("olModelo").value||"").trim()||"qwen3.5:9b";
     $("ayPull").textContent="ollama pull "+m; $("ayRun").textContent="ollama run "+m;
     d.querySelectorAll(".ayOrigen").forEach(e=>e.textContent=origen());
+    { let u="http://localhost:11434"; try{ u=Local.urlLocal($("olUrl").value)||u; }catch(e){} d.querySelectorAll(".ayUrl").forEach(e=>e.textContent=u); }
     d.querySelectorAll(".ayCors").forEach(e=>e.textContent=cors[e.dataset.so](origen()));
   };
   d.querySelectorAll("[role=tab]").forEach(t=>t.addEventListener("click",()=>marca(t.dataset.so)));
