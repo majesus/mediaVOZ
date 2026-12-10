@@ -41,13 +41,14 @@ function crea(o){
      "tipo «foco»: tema, motivación, objeción o emoción que conviene profundizar. tipo «dato»: cifra, nombre, plazo, importe o decisión concreta. "+
      "«codigo»: elige el que mejor encaje de esta lista: "+Object.entries(COD).map(([k,v])=>k+" ("+v[0]+")").join(", ")+".\n\nTEXTO DE LA PERSONA:\n"+texto;
     /* Tiempo de espera: 20 s por intento y 45 s en total (la serie 3 con razonamiento bajo); si el modelo elegido no responde, llamaTexto prueba otros. */
-    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true}),52000);
+    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true,auxiliar:true}),52000);
     return valida(texto,r.datos&&r.datos.claves);
   }
   const ESPERAS=[4000,12000,25000];
   /* Cola en serie con separación mínima: nunca hay dos peticiones a la vez, de modo que una ráfaga de turnos no agota el límite por minuto
      y un turno lento no bloquea a los demás (cada uno tiene su propio tope de tiempo). */
-  let cola=Promise.resolve(), ultimo=0; const GAP=1200;
+  /* Separación de 3 s: con los límites por minuto del nivel gratuito, una ráfaga de turnos no debe agotar la cuota del modelo de texto. */
+  let cola=Promise.resolve(), ultimo=0; const GAP=3000;
   const pausa=ms=>new Promise(r=>setTimeout(r,ms));
   function ejecuta(texto,id){
     if(cache.has(texto)||enCurso.has(texto)) return;
@@ -59,10 +60,15 @@ function crea(o){
       cache.set(texto,await analiza(texto)||[]); fallos.delete(texto); M.error="";
       if(o.alCambiar) o.alCambiar();
     }catch(e){
+      /* Cuota (429): sin reintentos automáticos; las palabras clave se pausan el tiempo que indique Google y se reanudan solas en el siguiente turno. */
+      if(e.cuota||e.status===429){
+        const C=globalThis.Cuota, ms=(C&&C.enPausa())||60000, dia=e.diag&&e.diag.tipo==="cuota-dia";
+        M.bloqueo=Date.now()+(dia?1800000:ms);
+        M.error=dia?"Cupo diario del modelo de palabras clave agotado: se pausan 30 min (la conversación sigue). Elija otro modelo en el desplegable.":"Límite por minuto de Gemini: palabras clave en pausa "+Math.ceil(ms/1000)+" s (la conversación sigue).";
+        return;
+      }
       const n=(fallos.get(texto)||0)+1; fallos.set(texto,n);
-      const dia=/per ?day|PerDay|daily/i.test(e.message||"");
-      if(dia){ M.bloqueo=Date.now()+1800000; M.error="Cupo diario de Gemini agotado: las palabras clave se pausan 30 min (el resto sigue funcionando)."; }
-      else if(n<=ESPERAS.length){
+      if(n<=ESPERAS.length){
         const w=ESPERAS[n-1]; M.error="Palabras clave: "+(e.message||"error")+" Reintento "+n+"/"+ESPERAS.length+" en "+Math.round(w/1000)+" s.";
         const h=setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },w); timers.set(id,{texto,h});
       }else M.error="Palabras clave: no se pudo analizar tras "+ESPERAS.length+" reintentos ("+(e.message||"error")+").";
@@ -71,13 +77,13 @@ function crea(o){
   function pide(texto,id){
     if(!M.activo||texto.trim().length<12||cache.has(texto)||enCurso.has(texto)) return;
     if(!o.obtenClave()){ est("Sin clave de Gemini: introdúzcala para marcar palabras clave."); return; }
-    if(Date.now()<(M.bloqueo||0)||(fallos.get(texto)||0)>ESPERAS.length) return;
+    if(Date.now()<(M.bloqueo||0)||(globalThis.Cuota&&globalThis.Cuota.enPausa())||(fallos.get(texto)||0)>ESPERAS.length) return;
     const previo=timers.get(id); if(previo&&previo.texto===texto) return;
     if(previo) clearTimeout(previo.h);
     const d=300+(M.escalon!=null?M.escalon++*500:0);timers.set(id,{texto,h:setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },d)});
   }
   /* Reintento manual: borra fallos y bloqueos y vuelve a analizar lo pendiente. */
-  M.reintenta=()=>{ fallos.clear(); M.bloqueo=0; M.error=""; timers.forEach(x=>clearTimeout(x.h)); timers.clear(); refresca(); if(o.alCambiar) o.alCambiar(); };
+  M.reintenta=()=>{ fallos.clear(); M.bloqueo=0; if(globalThis.Cuota) globalThis.Cuota.levanta(); M.error=""; timers.forEach(x=>clearTimeout(x.h)); timers.clear(); refresca(); if(o.alCambiar) o.alCambiar(); };
   M.nodo=(texto,id,cerrada)=>{
     const t=String(texto), f=document.createElement("span"), ms=M.activo?cache.get(t):null;
     if(M.activo&&!ms&&cerrada!==false) pide(t,id);

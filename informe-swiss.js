@@ -159,13 +159,23 @@ async function llamaTexto(modelo,clave,prompt,schema,opc){
   try{r=await conRecurso(modelo)}catch(e){if(!e.timeout) throw e; e0=e.message}
   if(r&&r.status===404){const alt=await modeloDisponible(clave);if(!alt||alt===modelo) throw new Error(await errGoogle(r));usado=alt;r=await conRecurso(alt);}
   /* Saturación (503), límite (429), error del servidor (500) o silencio del modelo: se prueban otros modelos de texto mientras quede tiempo */
+  /* Límite de uso (429): se registra una pausa global; en llamadas auxiliares (palabras clave) no se prueban otros modelos,
+     porque cada intento consume cuota y agrava el bloqueo. */
+  if(r&&r.status===429){
+    let t="";try{t=(await r.clone().json())?.error?.message||""}catch(e){}
+    const C=globalThis.Cuota, d=C?C.http(429,t,{modelo:usado}):null;
+    if(C) C.pausa(d.tipo==="cuota-dia"?1800000:(d.espera||60000),d.titulo);
+    if(opc.auxiliar) throw Object.assign(new Error(d?C.texto(d):"Google respondió HTTP 429: "+t),{status:429,diag:d,cuota:true});
+  }
   if(!r||[429,500,503].includes(r.status)){
     if(r) e0=await errGoogle(r);
+    /* Como máximo dos modelos alternativos: limita el consumo de cuota en cascada. */
+    let intentos=0;
     for(const alt of ["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-2.5-flash","gemini-2.5-flash-lite"].filter(m=>m!==modelo&&m!==usado)){
-      if(fin-Date.now()<3000) break;
+      if(fin-Date.now()<3000||intentos>=2) break; intentos++;
       try{const r2=await conRecurso(alt); if(r2.ok||![404,429,500,503].includes(r2.status)){usado=alt;r=r2;break}}catch(e){if(!e.timeout) throw e}
     }
-    if(!r||[429,500,503].includes(r.status)) throw new Error(e0||"Gemini no está disponible en este momento.");
+    if(!r||[429,500,503].includes(r.status)) throw Object.assign(new Error(e0||"Gemini no está disponible en este momento."),{status:r&&r.status,cuota:!!r&&r.status===429});
   }
   if(!r.ok) throw new Error(await errGoogle(r));
   const espera=Math.max(2000,fin-Date.now()),j=await Promise.race([r.json(),new Promise((_,no)=>setTimeout(()=>no(tope("Gemini dejó de responder a mitad de la respuesta.")),espera))]),
