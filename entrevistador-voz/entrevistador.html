@@ -63,6 +63,32 @@
 #informe blockquote{margin:.25rem 0;padding-left:.8rem;border-left:3px solid var(--acc)}
 #informe .nolit{color:#8a5a00;font-size:.82rem}
 #informe table{border-collapse:collapse;width:100%;font-size:.93rem}#informe td,#informe th{border-bottom:1px solid var(--line);padding:.3rem .4rem;text-align:left;vertical-align:top}
+  /* Ayuda de Ollama (modal) */
+  .ayudaLink{background:none;border:0;padding:0;color:var(--acc);font:600 12.5px Helvetica,Arial,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  .ayudaLink:hover:not(:disabled){background:none;color:var(--ink)}
+  #ayudaOllama{width:min(680px,94vw);max-height:90vh;padding:0;border:0;border-top:3px solid var(--acc);background:#fff;color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.28)}
+  #ayudaOllama::backdrop{background:rgba(23,23,23,.55)}
+  #ayudaOllama .cab{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;padding:1.2rem 1.5rem .6rem}
+  #ayudaOllama h2{margin:0;font-size:1.25rem;letter-spacing:-.02em}
+  #ayudaOllama .cab p{margin:.25rem 0 0;color:var(--mut);font-size:.85rem}
+  #ayudaOllama .cuerpo{padding:0 1.5rem 1.2rem;overflow:auto;max-height:calc(90vh - 130px)}
+  #ayudaOllama [role=tablist]{display:flex;gap:0;border-bottom:1px solid var(--line);margin:.4rem 0 .2rem}
+  #ayudaOllama [role=tab]{background:none;color:var(--mut);border:0;border-bottom:2px solid transparent;padding:.55rem .9rem;margin-bottom:-1px}
+  #ayudaOllama [role=tab][aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+  #ayudaOllama [role=tab]:hover:not(:disabled){background:var(--panel);color:var(--ink)}
+  #ayudaOllama ol{list-style:none;counter-reset:paso;margin:.8rem 0 0;padding:0}
+  #ayudaOllama li.paso{counter-increment:paso;position:relative;padding:0 0 1rem 2.3rem}
+  #ayudaOllama li.paso::before{content:counter(paso);position:absolute;left:0;top:0;width:1.6rem;height:1.6rem;border:1px solid var(--ink);display:grid;place-items:center;font-weight:700;font-size:.78rem}
+  #ayudaOllama li.paso b{display:block;margin-bottom:.15rem}
+  #ayudaOllama li.paso p{margin:.1rem 0 .4rem;color:#333}
+  #ayudaOllama .cod{display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--line);margin:.35rem 0}
+  #ayudaOllama pre{margin:0;padding:.55rem .75rem;flex:1;min-width:0;overflow-x:auto;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+  #ayudaOllama .cod button{border:0;border-left:1px solid var(--line);background:transparent;color:var(--ink);padding:0 .8rem;font-size:12px}
+  #ayudaOllama .cod button:hover:not(:disabled){background:#eaeae6}
+  #ayudaOllama .nota{border-left:3px solid var(--ink);background:var(--panel);padding:.6rem .8rem;margin:.4rem 0 .6rem;font-size:.85rem}
+  #ayudaOllama .pie{display:flex;justify-content:flex-end;gap:.5rem;padding:.8rem 1.5rem;border-top:1px solid var(--line)}
+  #ayudaOllama .cerrar{background:none;color:var(--ink);border:0;font-size:1.4rem;line-height:1;padding:.1rem .5rem}
+  #ayudaOllama .cerrar:hover:not(:disabled){background:var(--panel)}
 </style>
 </head>
 <body>
@@ -97,6 +123,7 @@
     <b>Proveedor de IA</b>
     <div class="fila" style="grid-template-columns:1fr;margin-top:.4rem"><div><label for="prov">Proveedor</label><select id="prov"><option value="google" selected>Google · Gemini Live (voz nativa, en la nube)</option><option value="ollama">Ollama · modelo local (texto) con reconocimiento y síntesis de voz</option><option value="openai" disabled>OpenAI · GPT-Live (requiere un servidor propio que emita las sesiones)</option></select></div></div>
     <div id="cfgLocal" hidden>
+      <p class="small" style="margin:.5rem 0 0"><button type="button" class="ayudaLink" id="ayAbre" aria-haspopup="dialog">¿Cómo instalar y ejecutar Ollama?</button></p>
       <div class="fila" style="grid-template-columns:2fr 2fr auto;margin-top:.6rem">
         <div><label for="olUrl">Dirección de Ollama</label><input id="olUrl" value="http://localhost:11434" spellcheck="false" autocomplete="off"></div>
         <div><label for="olModelo">Modelo</label><input id="olModelo" list="olLista" value="qwen3.5:9b" spellcheck="false" autocomplete="off"><datalist id="olLista"><option value="qwen3.5:9b"><option value="qwen3:14b"><option value="gemma3:12b"><option value="qwen3:8b"></datalist></div>
@@ -176,6 +203,41 @@
 </div>
 </section>
 </main>
+
+<dialog id="ayudaOllama" aria-labelledby="ayTit">
+  <div class="cab"><div><h2 id="ayTit">Cómo usar Ollama con mediaVOZ</h2><p>Ejecute el modelo de lenguaje en su propio equipo. Son cuatro pasos y se hacen una sola vez.</p></div><button type="button" class="cerrar" id="ayCierra" aria-label="Cerrar la ayuda">×</button></div>
+  <div class="cuerpo">
+    <div role="tablist" aria-label="Sistema operativo">
+      <button type="button" role="tab" id="tab-win" aria-controls="pan-win" data-so="win">Windows</button>
+      <button type="button" role="tab" id="tab-mac" aria-controls="pan-mac" data-so="mac">macOS</button>
+      <button type="button" role="tab" id="tab-lin" aria-controls="pan-lin" data-so="lin">Linux</button>
+    </div>
+    <ol>
+      <li class="paso"><b>Instalar Ollama</b>
+        <div role="tabpanel" id="pan-win" aria-labelledby="tab-win"><p>Descargue el instalador desde <b>ollama.com/download</b>, ejecútelo y deje la aplicación en marcha (aparece un icono en la bandeja del sistema). Para abrir una terminal, pulse Windows, escriba <b>PowerShell</b> y Enter.</p></div>
+        <div role="tabpanel" id="pan-mac" aria-labelledby="tab-mac" hidden><p>Descargue la aplicación desde <b>ollama.com/download</b> y ábrala, o instálela con Homebrew. Para abrir una terminal, busque <b>Terminal</b> en Spotlight.</p><div class="cod"><pre>brew install ollama</pre><button type="button" data-copia>Copiar</button></div></div>
+        <div role="tabpanel" id="pan-lin" aria-labelledby="tab-lin" hidden><p>Ejecute el instalador oficial en una terminal.</p><div class="cod"><pre>curl -fsSL https://ollama.com/install.sh | sh</pre><button type="button" data-copia>Copiar</button></div></div>
+      </li>
+      <li class="paso"><b>Descargar un modelo</b>
+        <p>En la terminal, descargue el modelo (ocupa varios gigabytes). Si su equipo tiene poca memoria, elija uno más pequeño de la lista del campo «Modelo».</p>
+        <div class="cod"><pre id="ayPull">ollama pull qwen3.5:9b</pre><button type="button" data-copia>Copiar</button></div>
+        <p>Para comprobar que funciona, ejecútelo y escriba un saludo; con <b>/bye</b> se sale.</p>
+        <div class="cod"><pre id="ayRun">ollama run qwen3.5:9b</pre><button type="button" data-copia>Copiar</button></div>
+      </li>
+      <li class="paso"><b>Permitir que esta página hable con Ollama</b>
+        <p>Por seguridad, Ollama solo acepta páginas autorizadas. Autorice el origen <b class="ayOrigen"></b> y reinicie Ollama.</p>
+        <div role="tabpanel" id="cors-win" aria-labelledby="tab-win"><div class="cod"><pre class="ayCors" data-so="win"></pre><button type="button" data-copia>Copiar</button></div><p>Después, cierre Ollama desde el icono de la bandeja y vuelva a abrirlo.</p></div>
+        <div role="tabpanel" id="cors-mac" aria-labelledby="tab-mac" hidden><div class="cod"><pre class="ayCors" data-so="mac"></pre><button type="button" data-copia>Copiar</button></div><p>Después, cierre la aplicación Ollama desde la barra de menús y vuelva a abrirla.</p></div>
+        <div role="tabpanel" id="cors-lin" aria-labelledby="tab-lin" hidden><div class="cod"><pre class="ayCors" data-so="lin"></pre><button type="button" data-copia>Copiar</button></div><p>Se abrirá un editor: pegue las dos líneas indicadas, guarde y reinicie el servicio.</p><div class="cod"><pre>sudo systemctl restart ollama</pre><button type="button" data-copia>Copiar</button></div></div>
+      </li>
+      <li class="paso"><b>Conectar y empezar</b>
+        <p>Abra <b>http://localhost:11434</b> en el navegador: debe mostrar «Ollama is running». Después, en esta pantalla, pulse <b>Buscar modelos</b>, elija el modelo descargado y comience la entrevista.</p>
+      </li>
+    </ol>
+    <div class="nota"><b>Privacidad.</b> El texto de la conversación no sale de su equipo. El reconocimiento de voz del navegador, en Chrome, sí envía el audio a Google; para que nada salga, utilice un servidor de transcripción local compatible con OpenAI.</div>
+  </div>
+  <div class="pie"><button type="button" class="sec" id="ayCierra2">Cerrar</button></div>
+</dialog>
 
 <script>
 /* ---- Módulo de informe .md/.html (diseño suizo); copia de informe-swiss.js ---- */
@@ -1138,7 +1200,7 @@ const CASOS = {
   saludo:"Salude, explique el propósito de la conversación y pida que se presente."}
 };
 const $ = id => document.getElementById(id);
-{ const sm=$("modelo"), sv=$("voz"); sm.textContent=""; GeminiLive.MODELOS.forEach(m=>sm.add(new Option(m.id,m.id))); sm.value="gemini-3.8-live"; sv.textContent=""; GeminiLive.VOCES.forEach(v=>sv.add(new Option(v,v)));
+{ const sm=$("modelo"), sv=$("voz"); sm.textContent=""; GeminiLive.MODELOS.forEach(m=>sm.add(new Option(m.id,m.id))); sm.value="gemini-2.5-flash-native-audio-preview-12-2025"; sv.textContent=""; GeminiLive.VOCES.forEach(v=>sv.add(new Option(v,v)));
   /* Ajustes comunes con Live Lab: lo elegido en una pantalla se recuerda en la otra. */
   const a=GeminiLive.ajustes.lee(); if(a.modelo&&[...sm.options].some(x=>x.value===a.modelo)) sm.value=a.modelo; if(a.voz) sv.value=a.voz;
   sm.addEventListener("change",()=>GeminiLive.ajustes.guarda({modelo:sm.value})); sv.addEventListener("change",()=>GeminiLive.ajustes.guarda({voz:sv.value})); }
@@ -1484,6 +1546,36 @@ function aplicaProveedor(){
   if(a.proveedor&&$("prov").value!==a.proveedor) $("prov").value=a.proveedor; }
 const guardaProveedor=()=>{ const c=leeLocal(); GeminiLive.ajustes.guarda({proveedor:c.proveedor,local:{url:c.url,modelo:c.modelo,stt:c.stt,sttUrl:c.sttUrl,sttModelo:c.sttModelo,tts:c.tts,ttsUrl:c.ttsUrl,ttsModelo:c.ttsModelo,ttsVoz:c.ttsVoz}}); };
 for(const id of LOCAL_CAMPOS) $(id).addEventListener("change",()=>{ aplicaProveedor(); guardaProveedor(); });
+/* Ayuda de Ollama: modal con instalación, modelo, permiso de origen y comprobación. */
+{ const d=$("ayudaOllama"); if(d){
+  const so0=/Win/i.test(navigator.platform||navigator.userAgent)?"win":/Mac/i.test(navigator.platform||"")?"mac":/Linux|X11/i.test(navigator.platform||navigator.userAgent)?"lin":"win";
+  const origen=()=>location.origin==="null"?"*":location.origin;
+  const cors={ win:o=>'setx OLLAMA_ORIGINS "'+o+'"', mac:o=>'launchctl setenv OLLAMA_ORIGINS "'+o+'"', lin:o=>'sudo systemctl edit ollama\n\n[Service]\nEnvironment="OLLAMA_ORIGINS='+o+'"' };
+  const marca=so=>{
+    d.querySelectorAll("[role=tab]").forEach(t=>{ const on=t.dataset.so===so; t.setAttribute("aria-selected",on); t.tabIndex=on?0:-1; });
+    for(const k of ["win","mac","lin"]){ const a=d.querySelector("#pan-"+k), b=d.querySelector("#cors-"+k); if(a) a.hidden=k!==so; if(b) b.hidden=k!==so; }
+  };
+  const rellena=()=>{
+    const m=($("olModelo").value||"").trim()||"qwen3.5:9b";
+    $("ayPull").textContent="ollama pull "+m; $("ayRun").textContent="ollama run "+m;
+    d.querySelectorAll(".ayOrigen").forEach(e=>e.textContent=origen());
+    d.querySelectorAll(".ayCors").forEach(e=>e.textContent=cors[e.dataset.so](origen()));
+  };
+  d.querySelectorAll("[role=tab]").forEach(t=>t.addEventListener("click",()=>marca(t.dataset.so)));
+  d.querySelector("[role=tablist]").addEventListener("keydown",e=>{
+    const ts=[...d.querySelectorAll("[role=tab]")], i=ts.indexOf(document.activeElement); if(i<0||!["ArrowRight","ArrowLeft"].includes(e.key)) return;
+    const n=ts[(i+(e.key==="ArrowRight"?1:ts.length-1))%ts.length]; n.focus(); marca(n.dataset.so);
+  });
+  d.querySelectorAll("[data-copia]").forEach(b=>b.addEventListener("click",async()=>{
+    const t=b.previousElementSibling.textContent;
+    try{ await navigator.clipboard.writeText(t); }catch(e){ const r=document.createRange(); r.selectNodeContents(b.previousElementSibling); const s=getSelection(); s.removeAllRanges(); s.addRange(r); try{ document.execCommand("copy"); }catch(_){} }
+    const antes=b.textContent; b.textContent="Copiado"; setTimeout(()=>{ b.textContent=antes; },1500);
+  }));
+  $("ayAbre").addEventListener("click",()=>{ rellena(); marca(so0); d.showModal(); d.querySelector("[role=tab][aria-selected=true]").focus(); });
+  for(const id of ["ayCierra","ayCierra2"]) $(id).addEventListener("click",()=>d.close());
+  d.addEventListener("click",e=>{ if(e.target===d) d.close(); });
+  d.addEventListener("close",()=>$("ayAbre").focus());
+}}
 $("olBuscar").onclick=async()=>{
   const m=$("olMsg"); m.textContent="Consultando Ollama…";
   try{ Local.configura(leeLocal()); const ms=await Local.listModels(Local.cfg.url);
