@@ -106,28 +106,30 @@ async function streamChat({url,model,messages,options,think,signal,onToken,fetch
   const cuerpo={model,messages,stream:true,keep_alive:"30m",options};
   if(think!==undefined&&THINKING.test(model)) cuerpo.think=think;
   /* 120 s por turno, incluida la carga inicial del modelo: un Ollama bloqueado no deja la entrevista colgada. */
-  const lim=signal&&typeof AbortSignal.any==="function"&&typeof AbortSignal.timeout==="function"?AbortSignal.any([signal,AbortSignal.timeout(120000)]):signal;
+  const tope=typeof AbortSignal.timeout==="function"?AbortSignal.timeout(120000):undefined;
+  const lim=signal&&tope&&typeof AbortSignal.any==="function"?AbortSignal.any([signal,tope]):(signal||tope);
   const r=await fetchImpl(urlLocal(url)+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cuerpo),signal:lim});
   if(!r.ok){
     const d=await r.text().catch(()=>"");
     throw Object.assign(new Error(mensajeOllama(r.status,d.slice(0,120))),{status:r.status});
   }
   const lector=r.body.getReader(), dec=new TextDecoder(), filtro=new ThinkFilter();
-  let pend="", uso={prompt_tokens:0,completion_tokens:0};
+  let pend="", completo=false, uso={prompt_tokens:0,completion_tokens:0};
   const linea=l=>{
     if(!l.trim()) return;
     let d; try{ d=JSON.parse(l); }catch(e){ return; }
     if(d.error) throw new Error(String(d.error).slice(0,160));
     const p=d.message&&d.message.content;
     if(p){ const limpio=filtro.push(p); if(limpio) onToken(limpio); }
-    if(d.done) uso={prompt_tokens:d.prompt_eval_count||0,completion_tokens:d.eval_count||0};
+    if(d.done===true){ completo=true; uso={prompt_tokens:d.prompt_eval_count||0,completion_tokens:d.eval_count||0}; }
   };
   for(;;){
     const {done,value}=await lector.read(); if(done) break;
     pend+=dec.decode(value,{stream:true});
     const ls=pend.split("\n"); pend=ls.pop(); ls.forEach(linea);
   }
-  linea(pend);
+  linea(pend+dec.decode());
+  if(!completo) throw new Error("Ollama interrumpió la respuesta antes de confirmar el final del turno.");
   const rest=filtro.flush(); if(rest) onToken(rest);
   return uso;
 }
@@ -194,7 +196,7 @@ const activo=()=>cfg.proveedor==="ollama";
 /* Sustituto de llamaTexto de Gemini: mismo contrato, {datos, modelo}. */
 async function llamaTexto(prompt,schema,opc){
   opc=opc||{};
-  return chatJson({url:cfg.url,model:cfg.modelo,prompt,schema,think:false,tiempo:opc.total||120000,fetchImpl:opc.fetchImpl});
+  return chatJson({url:cfg.url,model:cfg.modelo,prompt,schema,think:false,tiempo:opc.total||120000,fetchImpl:opc.fetchImpl,signal:opc.signal});
 }
 
 /* ───────── Motor de entrevista (navegador) ─────────
@@ -205,6 +207,8 @@ function motor(o){
   const W=o.ventana||root, fetchImpl=o.fetchImpl||undefined;
   let vivo=false, abort=null, historial=[], voz=Promise.resolve(), pendientes=0, escuchando=false;
   let reconoc=null, temporizador=null, finales="", vad=null;
+  const ciclo=new AbortController();
+  const audio=new Set();
   const M={get hablando(){ return pendientes>0; },get pensando(){ return !!abort; },cerrando:false};
   const estado=t=>{ if(o.alEstado) o.alEstado(t); };
 
@@ -219,17 +223,22 @@ function motor(o){
     });
   }
   async function vozHttp(texto){
-    const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.ttsUrl)+"/audio/speech",{method:"POST",headers:{"Content-Type":"application/json"},
+    const signal=ciclo.signal, limite=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
+    const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.ttsUrl)+"/audio/speech",{method:"POST",signal:limite,headers:{"Content-Type":"application/json"},
       body:JSON.stringify({model:cfg.ttsModelo,voice:cfg.ttsVoz,input:texto,response_format:"wav"})});
+    if(!vivo) return;
     if(!r.ok) throw new Error("El servidor de síntesis respondió HTTP "+r.status+".");
-    const buf=await r.arrayBuffer(), ctx=new W.AudioContext(), a=await ctx.decodeAudioData(buf);
-    await new Promise(ok=>{ const s=ctx.createBufferSource(); s.buffer=a; s.connect(ctx.destination); s.onended=ok; s.start(); });
-    ctx.close().catch(()=>{});
+    const buf=await r.arrayBuffer(); if(!vivo) return;
+    const ctx=new W.AudioContext(), a={ctx,fuente:null,resuelve:null}; audio.add(a);
+    try{
+      const dec=await ctx.decodeAudioData(buf); if(!vivo) return;
+      await new Promise(ok=>{ const s=a.fuente=ctx.createBufferSource(); a.resuelve=ok; s.buffer=dec; s.connect(ctx.destination); s.onended=ok; s.start(); });
+    }finally{ if(audio.delete(a)) ctx.close().catch(()=>{}); }
   }
   function encola(frase){
     const t=speakable(frase); if(!t) return;
     pendientes++;
-    voz=voz.then(async()=>{ if(!vivo) return; try{ if(cfg.tts==="http") await vozHttp(t); else await vozNativa(t); }catch(e){ if(o.alError) o.alError(e); } }).finally(()=>{ pendientes--; });
+    voz=voz.then(async()=>{ if(!vivo) return; try{ if(cfg.tts==="http") await vozHttp(t); else await vozNativa(t); }catch(e){ if(vivo&&o.alError) o.alError(e); } }).finally(()=>{ pendientes--; });
   }
 
   /* ── Reconocimiento ── */
@@ -267,19 +276,19 @@ function motor(o){
   }
   async function transcribeHttp(blob){
     const f=new W.FormData(); f.append("file",blob,"turno.webm"); f.append("model",cfg.sttModelo); f.append("language","es"); f.append("response_format","json"); f.append("temperature","0");
-    const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.sttUrl)+"/audio/transcriptions",{method:"POST",body:f});
+    const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.sttUrl)+"/audio/transcriptions",{method:"POST",body:f,signal:AbortSignal.any([ciclo.signal,AbortSignal.timeout(30000)])});
     if(!r.ok) throw new Error("El servidor de transcripción respondió HTTP "+r.status+".");
     return String((await r.json()).text||"").trim();
   }
   async function escuchaHttp(){
-    const stream=await o.obtenStream(); const ctx=new W.AudioContext(), an=ctx.createAnalyser(); an.fftSize=1024;
+    const stream=await o.obtenStream(); if(!vivo||!escuchando) return; const ctx=new W.AudioContext(), an=ctx.createAnalyser(); an.fftSize=1024;
     ctx.createMediaStreamSource(stream).connect(an);
     const datos=new Float32Array(an.fftSize); const V={ctx,rec:null,h:0,ultima:0,trozos:[]}; vad=V;
     V.h=setInterval(()=>{
       an.getFloatTimeDomainData(datos); let q=0; for(const x of datos) q+=x*x; const rms=Math.sqrt(q/datos.length), t=Date.now();
       if(rms>0.02){ V.ultima=t; if(o.alVoz) o.alVoz();
         if(!V.rec){ V.trozos=[]; const rec=V.rec=new W.MediaRecorder(stream); rec.ondataavailable=e=>V.trozos.push(e.data);
-          rec.onstop=async()=>{ const b=new Blob(V.trozos,{type:rec.mimeType||"audio/webm"}); try{ const txt=await transcribeHttp(b); if(vivo&&vad===V) entrega(txt); }catch(e){ if(o.alError) o.alError(e); if(vivo&&vad===V){ detenEscucha(); escucha(); } } };
+          rec.onstop=async()=>{ const b=new Blob(V.trozos,{type:rec.mimeType||"audio/webm"}); try{ const txt=await transcribeHttp(b); if(vivo&&vad===V) entrega(txt); }catch(e){ if(vivo&&o.alError) o.alError(e); if(vivo&&vad===V){ detenEscucha(); escucha(); } } };
           rec.start(); } }
       else if(V.rec&&V.rec.state==="recording"&&t-V.ultima>cfg.pausaMs){ clearInterval(V.h); V.rec.stop(); }
     },100);
@@ -307,7 +316,7 @@ function motor(o){
       abort=null;
       if(!vivo||(e&&e.name==="AbortError")) return;
       historial.pop();
-      if(o.alError) o.alError(e);
+      if(o.alError) o.alError(e,total);
       await voz; if(vivo) escucha(); return;
     }
     abort=null;
@@ -320,7 +329,12 @@ function motor(o){
 
   M.inicia=texto=>{ vivo=true; historial=[]; return responde(texto||"Inicia la entrevista."); };
   M.aviso=texto=>responde(texto);
-  M.detiene=()=>{ vivo=false; if(abort) abort.abort(); detenEscucha(); try{ W.speechSynthesis&&W.speechSynthesis.cancel(); }catch(e){} };
+  M.detiene=()=>{
+    vivo=false; ciclo.abort(); if(abort) abort.abort(); detenEscucha();
+    for(const a of audio){ if(a.fuente) try{ a.fuente.stop(); }catch(e){} a.resuelve?.(); a.ctx.close().catch(()=>{}); }
+    audio.clear();
+    try{ W.speechSynthesis&&W.speechSynthesis.cancel(); }catch(e){}
+  };
   M.historial=()=>historial.slice();
   return M;
 }

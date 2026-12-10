@@ -22,9 +22,9 @@ const ENDPOINT_WS="wss://generativelanguage.googleapis.com/ws/google.ai.generati
 const iso=ms=>new Date(ms).toISOString();
 
 /* Token efímero de un solo uso: la clave solo se usa aquí; la conversación viaja con el token. */
-async function token({clave,modelo,nuevaSesionMs,expiraMs,fetchImpl}){
+async function token({clave,modelo,nuevaSesionMs,expiraMs,fetchImpl,signal}){
   const f=fetchImpl||root.fetch.bind(root), ahora=Date.now();
-  const r=await f(ENDPOINT_TOKEN,{method:"POST",credentials:"omit",cache:"no-store",
+  const r=await f(ENDPOINT_TOKEN,{method:"POST",credentials:"omit",cache:"no-store",signal,
     headers:{"Content-Type":"application/json","x-goog-api-key":clave},
     body:JSON.stringify({uses:1,newSessionExpireTime:iso(ahora+(nuevaSesionMs||90000)),expireTime:iso(ahora+(expiraMs||12*60000))})});
   if(!r.ok){

@@ -274,12 +274,21 @@ function secciones(r,ctx){
 }
 function meta(ctx){
   const f=ctx.fecha||new Date(),m=[["Fecha",fechaLarga(f)+", "+horaCorta(f)]];
-  if(ctx.duracion) m.push(["Duración",ctx.duracion]);
+  if(ctx.duracion) m.push(["Duración transcrita",ctx.duracion]);
+  if(ctx.parcial) m.push(["Alcance","Corte parcial: la entrevista seguía en curso al generar el informe"]);
+  if(ctx.orden?.length) m.push(["Orden asignado",ctx.orden.join(" → ")]);
   m.push(["Intervenciones",String((ctx.turnos||[]).length)]);
   if(ctx.modelo) m.push(["Modelo del informe",ctx.modelo]);
   return m;
 }
-const cita=c=>typeof c==="string"?{t:c,lit:true}:c;
+const cita=c=>typeof c==="string"?{t:c,lit:false}:c;
+function verificaCitas(citas,turnos,persona="Persona"){
+  const candidatos=turnos.filter(x=>x.quien===persona);
+  return (Array.isArray(citas)?citas:[]).filter(c=>typeof c==="string"&&c.trim()).map(c=>{
+    const t=c.trim(), original=candidatos.find(x=>String(x.texto).includes(t));
+    return {t,lit:!!original,...(original?{tiempo:original.t}:{})};
+  });
+}
 
 function construyeMd(r,ctx){
   const L=[],S=secciones(r,ctx),tit=ctx.titulo||"Conversación";
@@ -289,7 +298,7 @@ function construyeMd(r,ctx){
     L.push("## "+s.n+" · "+s.t,"");
     if(s.id==="resumen") L.push(r.resumen,"");
     if(s.id==="hallazgos"){ r.hallazgos.forEach(h=>L.push("- **"+h.tema+".** "+h.detalle)); L.push(""); }
-    if(s.id==="citas"){ r.citas.map(cita).forEach(c=>L.push("> «"+c.t+"»"+(c.lit?"":" *(no coincide literalmente con la transcripción; verifíquela)*"),"")); }
+    if(s.id==="citas"){ r.citas.map(cita).forEach(c=>L.push("> «"+c.t+"»"+(c.lit?(c.tiempo?" *(turno "+c.tiempo+")*":""):" *(no coincide literalmente con un turno de la transcripción; verifíquela)*"),"")); }
     if(s.id==="valoraciones"){ L.push("| Elemento | Valor | Motivo |","| --- | --- | --- |"); r.valoraciones.forEach(v=>L.push("| "+mdl(v.elemento)+" | "+mdl(v.valor)+" | "+mdl(v.motivo)+" |")); L.push(""); }
     if(s.id==="alertas"){
       (r.alertas||[]).forEach(a=>L.push("- "+a));
@@ -360,7 +369,7 @@ function construyeHtml(r,ctx){
     let b="";
     if(s.id==="resumen") b='<p class="lead">'+esc(r.resumen)+'</p>';
     if(s.id==="hallazgos") b='<ul class="flat">'+r.hallazgos.map(x=>'<li><b>'+esc(x.tema)+'.</b> '+esc(x.detalle)+'</li>').join('')+'</ul>';
-    if(s.id==="citas") b=r.citas.map(cita).map(c=>'<blockquote>«'+esc(c.t)+'»'+(c.lit?'':'<span class="nolit">No coincide literalmente con la transcripción; verifíquela</span>')+'</blockquote>').join('');
+    if(s.id==="citas") b=r.citas.map(cita).map(c=>'<blockquote>«'+esc(c.t)+'»'+(c.lit?(c.tiempo?' <small>Turno '+esc(c.tiempo)+'</small>':''):'<span class="nolit">No coincide literalmente con un turno de la transcripción; verifíquela</span>')+'</blockquote>').join('');
     if(s.id==="valoraciones") b='<div class="scroll"><table><thead><tr><th scope="col">Elemento</th><th scope="col">Valor</th><th scope="col">Motivo</th></tr></thead><tbody>'+r.valoraciones.map(v=>'<tr><td>'+esc(v.elemento)+'</td><td>'+esc(v.valor)+'</td><td>'+esc(v.motivo)+'</td></tr>').join('')+'</tbody></table></div>';
     if(s.id==="alertas") b='<ul class="flat al">'+(r.alertas||[]).map(a=>'<li>'+esc(a)+'</li>').join('')+(ctx.dudosas||[]).map(d=>'<li><span class="q40">['+esc(d.t)+'] '+esc(d.et)+'</span><br>«'+esc(d.r)+'»</li>').join('')+(ctx.faltas||[]).map(x=>'<li><span class="q40">Dato que echó en falta</span><br>«'+esc(x)+'»</li>').join('')+'</ul>';
     if(s.id==="seguimiento") b='<p>'+esc(r.seguimiento)+'</p>';
@@ -402,8 +411,9 @@ async function llamaTexto(modelo,clave,prompt,schema,opc){
     pensar=pensar===undefined?!!opc.pensar:pensar;
     const resta=fin-Date.now(); if(resta<1500) throw tope("Tiempo de espera agotado: Gemini no respondió en "+Math.round(total/1000)+" s.");
     const ms=Math.min(porPeticion,resta),ac=new AbortController(),h=setTimeout(()=>ac.abort(),ms);
-    try{return await fetch(GEN+"/"+encodeURIComponent(m)+":generateContent",{method:"POST",credentials:"omit",cache:"no-store",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:cuerpoDe(m,pensar)})}
-    catch(e){if(e&&e.name==="AbortError") throw tope("El modelo "+m+" no respondió en "+Math.round(ms/1000)+" s."); throw e}
+    const signal=opc.signal?AbortSignal.any([ac.signal,opc.signal]):ac.signal;
+    try{return await fetch(GEN+"/"+encodeURIComponent(m)+":generateContent",{method:"POST",credentials:"omit",cache:"no-store",signal,headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:cuerpoDe(m,pensar)})}
+    catch(e){if(opc.signal?.aborted) throw e; if(e&&e.name==="AbortError") throw tope("El modelo "+m+" no respondió en "+Math.round(ms/1000)+" s."); throw e}
     finally{clearTimeout(h)}
   };
   let usado=modelo,r=null,e0="";
@@ -451,14 +461,12 @@ async function pideInforme(o){
    "«alertas» recoge contradicciones, respuestas inverosímiles, bromas, temas ajenos o puntos que una persona debería revisar. «seguimiento» propone en una frase qué revisar o hacer después.\n\n"+
    (o.contexto?"CONTEXTO:\n"+o.contexto+"\n\n":"")+(o.extra?o.extra+"\n\n":"")+"TRANSCRIPCIÓN:\n"+trans;
   const {datos:r,modelo}=await llamaTexto(o.modelo,o.clave,prompt,SCHEMA,{porPeticion:60000,total:120000,pensar:true});
-  const pers=norm(o.turnos.filter(x=>x.quien===(o.quienPersona||"Persona")).map(x=>x.texto).join(" "));
-  r.citas=(r.citas||[]).map(c=>({t:c,lit:norm(c).length>0&&pers.includes(norm(c))}));
+  r.citas=verificaCitas(r.citas,o.turnos,o.quienPersona||"Persona");
   return {informe:r,modelo};
 }
 
-root.InformeSwiss={construyeMd,construyeHtml,descarga,pideInforme,llamaTexto,slug,norm,esc,AVISO};
+root.InformeSwiss={construyeMd,construyeHtml,descarga,pideInforme,llamaTexto,verificaCitas,slug,norm,esc,AVISO};
 })(typeof window!=="undefined"?window:globalThis);
-
 </script>
 <script>
 /* ---- Palabras clave en tiempo real; copia de claves.js ---- */
@@ -476,6 +484,7 @@ function crea(o){
   const I=root.InformeSwiss;
   if(!document.getElementById("kw-css")){const s=document.createElement("style");s.id="kw-css";s.textContent=CSS;document.head.appendChild(s)}
   const cache=new Map(), timers=new Map(), enCurso=new Set();
+  let ciclo=new AbortController();
   const M={activo:true,error:"",cache,modelo:"gemini-3.8-flash"};
   const lim=t=>String(t).toLowerCase();
   function valida(texto,lista){
@@ -497,7 +506,7 @@ function crea(o){
     if(M.error) return est(M.error,true);
     est("Activo.");
   }
-  async function analiza(texto){
+  async function analiza(texto,signal){
     const clave=o.obtenClave(), local=!!(globalThis.Local&&globalThis.Local.activo&&globalThis.Local.activo()); if((!clave&&!local)||!I) return;
     const prompt="Marcas palabras clave en tiempo real de lo que dice una persona durante una conversación, para que quien entrevista sepa en qué centrarse.\n\n"+
      "MOTIVO DE LA EXPERIENCIA:\n"+o.obtenContexto()+"\n\n"+
@@ -505,7 +514,7 @@ function crea(o){
      "tipo «foco»: tema, motivación, objeción o emoción que conviene profundizar. tipo «dato»: cifra, nombre, plazo, importe o decisión concreta. "+
      "«codigo»: elige el que mejor encaje de esta lista: "+Object.entries(COD).map(([k,v])=>k+" ("+v[0]+")").join(", ")+".\n\nTEXTO DE LA PERSONA:\n"+texto;
     /* Tiempo de espera: 20 s por intento y 45 s en total (la serie 3 con razonamiento bajo); si el modelo elegido no responde, llamaTexto prueba otros. */
-    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true,auxiliar:true}),52000);
+    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true,auxiliar:true,signal}),52000);
     return valida(texto,r.datos&&r.datos.claves);
   }
   const ESPERAS=[4000,12000,25000];
@@ -517,13 +526,16 @@ function crea(o){
   function ejecuta(texto,id){
     if(cache.has(texto)||enCurso.has(texto)) return;
     enCurso.add(texto); refresca();
-    cola=cola.then(async()=>{ const d=GAP-(Date.now()-ultimo); if(d>0) await pausa(d); ultimo=Date.now(); return corre(texto,id); }).catch(()=>{});
+    const signal=ciclo.signal;
+    cola=cola.then(async()=>{ const d=GAP-(Date.now()-ultimo); if(d>0) await pausa(d); if(signal.aborted||!M.activo){ if(!signal.aborted){ enCurso.delete(texto); refresca(); } return; } ultimo=Date.now(); return corre(texto,id,signal); }).catch(()=>{});
   }
-  async function corre(texto,id){
+  async function corre(texto,id,signal){
     try{
-      cache.set(texto,await analiza(texto)||[]); fallos.delete(texto); M.error="";
+      const resultado=await analiza(texto,signal); if(signal.aborted) return;
+      cache.set(texto,resultado||[]); fallos.delete(texto); M.error="";
       if(o.alCambiar) o.alCambiar();
     }catch(e){
+      if(signal.aborted) return;
       /* Cuota (429): sin reintentos automáticos; las palabras clave se pausan el tiempo que indique Google y se reanudan solas en el siguiente turno. */
       if(e.cuota||e.status===429){
         const C=globalThis.Cuota, ms=(C&&C.enPausa())||60000, dia=e.diag&&e.diag.tipo==="cuota-dia";
@@ -536,7 +548,7 @@ function crea(o){
         const w=ESPERAS[n-1]; M.error="Palabras clave: "+(e.message||"error")+" Reintento "+n+"/"+ESPERAS.length+" en "+Math.round(w/1000)+" s.";
         const h=setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },w); timers.set(id,{texto,h});
       }else M.error="Palabras clave: no se pudo analizar tras "+ESPERAS.length+" reintentos ("+(e.message||"error")+").";
-    }finally{ enCurso.delete(texto); refresca(); }
+    }finally{ if(!signal.aborted){ enCurso.delete(texto); refresca(); } }
   }
   function pide(texto,id){
     if(!M.activo||texto.trim().length<12||cache.has(texto)||enCurso.has(texto)) return;
@@ -544,7 +556,7 @@ function crea(o){
     if(Date.now()<(M.bloqueo||0)||(globalThis.Cuota&&globalThis.Cuota.enPausa())||(fallos.get(texto)||0)>ESPERAS.length) return;
     const previo=timers.get(id); if(previo&&previo.texto===texto) return;
     if(previo) clearTimeout(previo.h);
-    timers.set(id,{texto,h:setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },300)});
+    const d=300+(M.escalon!=null?M.escalon++*500:0);timers.set(id,{texto,h:setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },d)});
   }
   /* Reintento manual: borra fallos y bloqueos y vuelve a analizar lo pendiente. */
   M.reintenta=()=>{ fallos.clear(); M.bloqueo=0; if(globalThis.Cuota) globalThis.Cuota.levanta(); M.error=""; timers.forEach(x=>clearTimeout(x.h)); timers.clear(); refresca(); if(o.alCambiar) o.alCambiar(); };
@@ -562,12 +574,13 @@ function crea(o){
     if(p<t.length) f.append(t.slice(p));
     return f;
   };
-  M.reinicia=()=>{fallos.clear();cache.clear();timers.forEach(x=>clearTimeout(x.h));timers.clear();enCurso.clear()};
+  /* Forzar la anotación: descarta lo anotado y analiza de nuevo todas las intervenciones, escalonadas para no saturar la cuota. */
+  M.reanota=()=>{ M.reintenta(); cache.clear(); M.escalon=0; M.activo=true; if(o.alCambiar) o.alCambiar(); };
+  M.reinicia=(conserva=false)=>{ciclo.abort();ciclo=new AbortController();cola=Promise.resolve();fallos.clear();if(!conserva)cache.clear();timers.forEach(x=>clearTimeout(x.h));timers.clear();enCurso.clear();M.error="";est("");};
   return M;
 }
 root.Claves={crea};
 })(typeof window!=="undefined"?window:globalThis);
-
 </script>
 <script>
 /* ---- Diagnóstico de cuota; copia de cuota.js ---- */
@@ -726,9 +739,9 @@ const ENDPOINT_WS="wss://generativelanguage.googleapis.com/ws/google.ai.generati
 const iso=ms=>new Date(ms).toISOString();
 
 /* Token efímero de un solo uso: la clave solo se usa aquí; la conversación viaja con el token. */
-async function token({clave,modelo,nuevaSesionMs,expiraMs,fetchImpl}){
+async function token({clave,modelo,nuevaSesionMs,expiraMs,fetchImpl,signal}){
   const f=fetchImpl||root.fetch.bind(root), ahora=Date.now();
-  const r=await f(ENDPOINT_TOKEN,{method:"POST",credentials:"omit",cache:"no-store",
+  const r=await f(ENDPOINT_TOKEN,{method:"POST",credentials:"omit",cache:"no-store",signal,
     headers:{"Content-Type":"application/json","x-goog-api-key":clave},
     body:JSON.stringify({uses:1,newSessionExpireTime:iso(ahora+(nuevaSesionMs||90000)),expireTime:iso(ahora+(expiraMs||12*60000))})});
   if(!r.ok){
@@ -898,28 +911,30 @@ async function streamChat({url,model,messages,options,think,signal,onToken,fetch
   const cuerpo={model,messages,stream:true,keep_alive:"30m",options};
   if(think!==undefined&&THINKING.test(model)) cuerpo.think=think;
   /* 120 s por turno, incluida la carga inicial del modelo: un Ollama bloqueado no deja la entrevista colgada. */
-  const lim=signal&&typeof AbortSignal.any==="function"&&typeof AbortSignal.timeout==="function"?AbortSignal.any([signal,AbortSignal.timeout(120000)]):signal;
+  const tope=typeof AbortSignal.timeout==="function"?AbortSignal.timeout(120000):undefined;
+  const lim=signal&&tope&&typeof AbortSignal.any==="function"?AbortSignal.any([signal,tope]):(signal||tope);
   const r=await fetchImpl(urlLocal(url)+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cuerpo),signal:lim});
   if(!r.ok){
     const d=await r.text().catch(()=>"");
     throw Object.assign(new Error(mensajeOllama(r.status,d.slice(0,120))),{status:r.status});
   }
   const lector=r.body.getReader(), dec=new TextDecoder(), filtro=new ThinkFilter();
-  let pend="", uso={prompt_tokens:0,completion_tokens:0};
+  let pend="", completo=false, uso={prompt_tokens:0,completion_tokens:0};
   const linea=l=>{
     if(!l.trim()) return;
     let d; try{ d=JSON.parse(l); }catch(e){ return; }
     if(d.error) throw new Error(String(d.error).slice(0,160));
     const p=d.message&&d.message.content;
     if(p){ const limpio=filtro.push(p); if(limpio) onToken(limpio); }
-    if(d.done) uso={prompt_tokens:d.prompt_eval_count||0,completion_tokens:d.eval_count||0};
+    if(d.done===true){ completo=true; uso={prompt_tokens:d.prompt_eval_count||0,completion_tokens:d.eval_count||0}; }
   };
   for(;;){
     const {done,value}=await lector.read(); if(done) break;
     pend+=dec.decode(value,{stream:true});
     const ls=pend.split("\n"); pend=ls.pop(); ls.forEach(linea);
   }
-  linea(pend);
+  linea(pend+dec.decode());
+  if(!completo) throw new Error("Ollama interrumpió la respuesta antes de confirmar el final del turno.");
   const rest=filtro.flush(); if(rest) onToken(rest);
   return uso;
 }
@@ -986,7 +1001,7 @@ const activo=()=>cfg.proveedor==="ollama";
 /* Sustituto de llamaTexto de Gemini: mismo contrato, {datos, modelo}. */
 async function llamaTexto(prompt,schema,opc){
   opc=opc||{};
-  return chatJson({url:cfg.url,model:cfg.modelo,prompt,schema,think:false,tiempo:opc.total||120000,fetchImpl:opc.fetchImpl});
+  return chatJson({url:cfg.url,model:cfg.modelo,prompt,schema,think:false,tiempo:opc.total||120000,fetchImpl:opc.fetchImpl,signal:opc.signal});
 }
 
 /* ───────── Motor de entrevista (navegador) ─────────
@@ -997,6 +1012,8 @@ function motor(o){
   const W=o.ventana||root, fetchImpl=o.fetchImpl||undefined;
   let vivo=false, abort=null, historial=[], voz=Promise.resolve(), pendientes=0, escuchando=false;
   let reconoc=null, temporizador=null, finales="", vad=null;
+  const ciclo=new AbortController();
+  const audio=new Set();
   const M={get hablando(){ return pendientes>0; },get pensando(){ return !!abort; },cerrando:false};
   const estado=t=>{ if(o.alEstado) o.alEstado(t); };
 
@@ -1011,17 +1028,22 @@ function motor(o){
     });
   }
   async function vozHttp(texto){
-    const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.ttsUrl)+"/audio/speech",{method:"POST",headers:{"Content-Type":"application/json"},
+    const signal=ciclo.signal, limite=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
+    const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.ttsUrl)+"/audio/speech",{method:"POST",signal:limite,headers:{"Content-Type":"application/json"},
       body:JSON.stringify({model:cfg.ttsModelo,voice:cfg.ttsVoz,input:texto,response_format:"wav"})});
+    if(!vivo) return;
     if(!r.ok) throw new Error("El servidor de síntesis respondió HTTP "+r.status+".");
-    const buf=await r.arrayBuffer(), ctx=new W.AudioContext(), a=await ctx.decodeAudioData(buf);
-    await new Promise(ok=>{ const s=ctx.createBufferSource(); s.buffer=a; s.connect(ctx.destination); s.onended=ok; s.start(); });
-    ctx.close().catch(()=>{});
+    const buf=await r.arrayBuffer(); if(!vivo) return;
+    const ctx=new W.AudioContext(), a={ctx,fuente:null,resuelve:null}; audio.add(a);
+    try{
+      const dec=await ctx.decodeAudioData(buf); if(!vivo) return;
+      await new Promise(ok=>{ const s=a.fuente=ctx.createBufferSource(); a.resuelve=ok; s.buffer=dec; s.connect(ctx.destination); s.onended=ok; s.start(); });
+    }finally{ if(audio.delete(a)) ctx.close().catch(()=>{}); }
   }
   function encola(frase){
     const t=speakable(frase); if(!t) return;
     pendientes++;
-    voz=voz.then(async()=>{ if(!vivo) return; try{ if(cfg.tts==="http") await vozHttp(t); else await vozNativa(t); }catch(e){ if(o.alError) o.alError(e); } }).finally(()=>{ pendientes--; });
+    voz=voz.then(async()=>{ if(!vivo) return; try{ if(cfg.tts==="http") await vozHttp(t); else await vozNativa(t); }catch(e){ if(vivo&&o.alError) o.alError(e); } }).finally(()=>{ pendientes--; });
   }
 
   /* ── Reconocimiento ── */
@@ -1059,19 +1081,19 @@ function motor(o){
   }
   async function transcribeHttp(blob){
     const f=new W.FormData(); f.append("file",blob,"turno.webm"); f.append("model",cfg.sttModelo); f.append("language","es"); f.append("response_format","json"); f.append("temperature","0");
-    const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.sttUrl)+"/audio/transcriptions",{method:"POST",body:f});
+    const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.sttUrl)+"/audio/transcriptions",{method:"POST",body:f,signal:AbortSignal.any([ciclo.signal,AbortSignal.timeout(30000)])});
     if(!r.ok) throw new Error("El servidor de transcripción respondió HTTP "+r.status+".");
     return String((await r.json()).text||"").trim();
   }
   async function escuchaHttp(){
-    const stream=await o.obtenStream(); const ctx=new W.AudioContext(), an=ctx.createAnalyser(); an.fftSize=1024;
+    const stream=await o.obtenStream(); if(!vivo||!escuchando) return; const ctx=new W.AudioContext(), an=ctx.createAnalyser(); an.fftSize=1024;
     ctx.createMediaStreamSource(stream).connect(an);
     const datos=new Float32Array(an.fftSize); const V={ctx,rec:null,h:0,ultima:0,trozos:[]}; vad=V;
     V.h=setInterval(()=>{
       an.getFloatTimeDomainData(datos); let q=0; for(const x of datos) q+=x*x; const rms=Math.sqrt(q/datos.length), t=Date.now();
       if(rms>0.02){ V.ultima=t; if(o.alVoz) o.alVoz();
         if(!V.rec){ V.trozos=[]; const rec=V.rec=new W.MediaRecorder(stream); rec.ondataavailable=e=>V.trozos.push(e.data);
-          rec.onstop=async()=>{ const b=new Blob(V.trozos,{type:rec.mimeType||"audio/webm"}); try{ const txt=await transcribeHttp(b); if(vivo&&vad===V) entrega(txt); }catch(e){ if(o.alError) o.alError(e); if(vivo&&vad===V){ detenEscucha(); escucha(); } } };
+          rec.onstop=async()=>{ const b=new Blob(V.trozos,{type:rec.mimeType||"audio/webm"}); try{ const txt=await transcribeHttp(b); if(vivo&&vad===V) entrega(txt); }catch(e){ if(vivo&&o.alError) o.alError(e); if(vivo&&vad===V){ detenEscucha(); escucha(); } } };
           rec.start(); } }
       else if(V.rec&&V.rec.state==="recording"&&t-V.ultima>cfg.pausaMs){ clearInterval(V.h); V.rec.stop(); }
     },100);
@@ -1099,7 +1121,7 @@ function motor(o){
       abort=null;
       if(!vivo||(e&&e.name==="AbortError")) return;
       historial.pop();
-      if(o.alError) o.alError(e);
+      if(o.alError) o.alError(e,total);
       await voz; if(vivo) escucha(); return;
     }
     abort=null;
@@ -1112,7 +1134,12 @@ function motor(o){
 
   M.inicia=texto=>{ vivo=true; historial=[]; return responde(texto||"Inicia la entrevista."); };
   M.aviso=texto=>responde(texto);
-  M.detiene=()=>{ vivo=false; if(abort) abort.abort(); detenEscucha(); try{ W.speechSynthesis&&W.speechSynthesis.cancel(); }catch(e){} };
+  M.detiene=()=>{
+    vivo=false; ciclo.abort(); if(abort) abort.abort(); detenEscucha();
+    for(const a of audio){ if(a.fuente) try{ a.fuente.stop(); }catch(e){} a.resuelve?.(); a.ctx.close().catch(()=>{}); }
+    audio.clear();
+    try{ W.speechSynthesis&&W.speechSynthesis.cancel(); }catch(e){}
+  };
   M.historial=()=>historial.slice();
   return M;
 }
@@ -1444,16 +1471,22 @@ function csvTranscripcion(){
 $("irInf").onclick=()=>{ const i=$("informe"); i.hidden=false; i.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"}); $("claveInf").focus({preventScroll:true}); };
 $("csv").onclick=()=>descarga("transcripcion.csv",csvTranscripcion(),"text/csv;charset=utf-8");
 
-const CLV=Claves.crea({obtenClave:()=>($("clave").value||$("claveInf").value).trim(),obtenModelo:()=>$("mTexto").value.trim(),
+const CLV=Claves.crea({obtenClave:()=>activo?claveSes:"",obtenModelo:()=>$("mTexto").value.trim(),
   obtenContexto:()=>"ROL: "+$("rol").value+"\nOBJETIVO: "+$("objetivo").value+($("guia").value.trim()?"\nPREGUNTAS GUÍA:\n"+$("guia").value:""),alCambiar:()=>pintaLog(),alEstado:(m,err)=>{const x=$("kwEst");if(!x) return;x.textContent=m;x.className=err?"err":"";x.setAttribute("role","status");if(err){const b=document.createElement("button");b.type="button";b.textContent="Reintentar";b.onclick=()=>CLV.reintenta();x.append(" ",b)}}});
-{ const l=document.createElement("label"); l.className="kw-ctl"; l.innerHTML='<input type="checkbox" id="kwChk" checked> Palabras clave en directo <small></small> <select id="kwMod" aria-label="Modelo de las palabras clave"><option value="gemini-3.8-flash" selected>gemini-3.8-flash (recomendado)</option><option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (más rápido)</option><option value="gemini-3.6-flash">gemini-3.6-flash</option><option value="gemini-2.5-flash">gemini-2.5-flash (anterior)</option></select> <small id="kwEst"></small>'; $("log").before(l); $("kwMod").onchange=e=>{CLV.modelo=e.target.value;CLV.reintenta()}; $("kwChk").onchange=e=>{CLV.activo=e.target.checked;pintaLog()}; }
+{ const l=document.createElement("label"); l.className="kw-ctl"; l.title="Si se activa durante una entrevista Gemini, los turnos finalizados se envían también al modelo de texto seleccionado con la clave de esta sesión."; l.innerHTML='<input type="checkbox" id="kwChk" checked> Palabras clave en directo <small></small> <select id="kwMod" aria-label="Modelo de las palabras clave"><option value="gemini-3.8-flash" selected>gemini-3.8-flash (recomendado)</option><option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (más rápido)</option><option value="gemini-3.6-flash">gemini-3.6-flash</option><option value="gemini-2.5-flash">gemini-2.5-flash (anterior)</option></select> <small id="kwEst"></small>'; $("log").before(l); $("kwMod").onchange=e=>{CLV.modelo=e.target.value;CLV.reintenta()}; $("kwChk").onchange=e=>{CLV.activo=e.target.checked;if(!CLV.activo)CLV.reinicia(true);pintaLog()}; }
 let SIL=null, PU=null;
-let ultimoInforme=null;
-const TXT_TRANS = () => trozos.map(x=>"["+mmss(x.t)+"] "+(x.quien==="IA"?"Asistente":"Persona")+": "+x.texto.trim()).join("\n");
+let ultimoInforme=null, revisionInforme=0, informePeticion=null, metaSesion=null;
+function invalidaInforme(){
+  revisionInforme++; informePeticion?.abort(); informePeticion=null; ultimoInforme=null; $("infOut").textContent=""; $("msgInf").textContent="";
+  $("descInf").disabled=$("descInfHtml").disabled=true; $("genInf").disabled=false;
+}
+$("caso").addEventListener("change",invalidaInforme);
 $("genInf").onclick = async () => {
   const m=$("msgInf"), clave=$("claveInf").value.trim();
   if(!trozos.length){ m.textContent="No hay conversación."; return; }
   if(!clave&&!Local.activo()){ m.textContent="Pegue la clave de Gemini."; return; }
+  invalidaInforme();
+  const id=revisionInforme, ctx=ctxInforme(), peticion=informePeticion=new AbortController();
   $("genInf").disabled=true; m.textContent="Generando el informe…";
   try{
     const S={type:"OBJECT",required:["resumen","hallazgos","citas","valoraciones","alertas","seguimiento"],properties:{
@@ -1468,41 +1501,43 @@ $("genInf").onclick = async () => {
       "No inventes nada que no figure en la transcripción. «citas» debe contener fragmentos LITERALES de la persona (copiados sin cambios). "+
       "«valoraciones» recoge puntuaciones o preferencias expresadas (elemento, valor, motivo); si no hay, devuelve una lista vacía. "+
       "«alertas» recoge contradicciones, respuestas inverosímiles, bromas o temas ajenos que el investigador debería revisar, incluidas las marcadas por la página. «seguimiento» propone en una frase qué revisar o preguntar después.\n\n"+
-      "RESPUESTAS MARCADAS COMO DUDOSAS POR LA PÁGINA:\n"+dud+"\n\nDATOS QUE LA PERSONA ECHÓ EN FALTA:\n"+falt+"\n\nTRANSCRIPCIÓN:\n"+TXT_TRANS();
-    const r=await llamaTexto($("mTexto").value.trim(),clave,prompt,S);
-    const personas=norm(trozos.filter(x=>x.quien!=="IA").map(x=>x.texto).join(" "));
-    r.citas=(r.citas||[]).map(c=>({t:c,lit:norm(c).length>0&&personas.includes(norm(c))}));
-    ultimoInforme=r; pintaInforme(); $("descInf").disabled=false; $("descInfHtml").disabled=false; m.textContent="Informe generado.";
-  }catch(e){ m.textContent="No se pudo generar: "+e.message; }
-  $("genInf").disabled=false;
+      "RESPUESTAS MARCADAS COMO DUDOSAS POR LA PÁGINA:\n"+dud+"\n\nDATOS QUE LA PERSONA ECHÓ EN FALTA:\n"+falt+"\n\nTRANSCRIPCIÓN:\n"+ctx.turnos.map(x=>"["+x.t+"] "+x.quien+": "+x.texto).join("\n");
+    const {datos:r,modelo}=await InformeSwiss.llamaTexto($("mTexto").value.trim(),clave,prompt,S,{porPeticion:60000,total:120000,pensar:true,signal:peticion.signal});
+    if(id!==revisionInforme) return;
+    ctx.modelo=ctx.local?modelo+" (Ollama, local)":modelo;
+    r.citas=InformeSwiss.verificaCitas(r.citas,ctx.turnos);
+    ultimoInforme={r,ctx}; pintaInforme(); $("descInf").disabled=false; $("descInfHtml").disabled=false; m.textContent="Informe generado.";
+  }catch(e){ if(id===revisionInforme) m.textContent="No se pudo generar: "+e.message; }
+  finally{ if(id===revisionInforme){ informePeticion=null; $("genInf").disabled=false; } }
 };
 function pintaInforme(){
-  const r=ultimoInforme, o=$("infOut"); o.textContent="";
+  const {r}=ultimoInforme, o=$("infOut"); o.textContent="";
   const h=t=>{const e=document.createElement("h3");e.textContent=t;o.append(e)};
   const p=(t,c)=>{const e=document.createElement("p");e.textContent=t;if(c)e.className=c;o.append(e);return e};
   h("Resumen"); p(r.resumen);
   if(r.hallazgos?.length){ h("Hallazgos"); r.hallazgos.forEach(x=>{const e=document.createElement("p");const b=document.createElement("b");b.textContent=x.tema+". ";e.append(b,x.detalle);o.append(e)}); }
-  if(r.citas?.length){ h("Citas literales"); r.citas.forEach(c=>{const q=document.createElement("blockquote");q.textContent="«"+c.t+"»";if(!c.lit){const s=document.createElement("div");s.className="nolit";s.textContent="No coincide literalmente con la transcripción; verifíquela.";q.append(s)}o.append(q)}); }
+  if(r.citas?.length){ h("Citas literales"); r.citas.forEach(c=>{const q=document.createElement("blockquote");q.textContent="«"+c.t+"»"+(c.lit&&c.tiempo?" · turno "+c.tiempo:"");if(!c.lit){const s=document.createElement("div");s.className="nolit";s.textContent="No coincide literalmente con la transcripción; verifíquela.";q.append(s)}o.append(q)}); }
   if(r.valoraciones?.length){ h("Valoraciones"); const t=document.createElement("table"); t.innerHTML="<thead><tr><th>Elemento</th><th>Valor</th><th>Motivo</th></tr></thead>"; const tb=document.createElement("tbody");
     r.valoraciones.forEach(v=>{const tr=document.createElement("tr");[v.elemento,v.valor,v.motivo].forEach(x=>{const td=document.createElement("td");td.textContent=x;tr.append(td)});tb.append(tr)}); t.append(tb); o.append(t); }
   h("Alertas para el investigador"); if(r.alertas?.length){ const u=document.createElement("ul"); r.alertas.forEach(a=>{const li=document.createElement("li");li.textContent=a;u.append(li)}); o.append(u);} else p("Ninguna.");
   h("Seguimiento sugerido"); p(r.seguimiento);
 }
+const capturaCaso=()=>({titulo:$("caso").selectedOptions[0].textContent,fecha:new Date()});
 function ctxInforme(){
   const ult=trozos.length?trozos[trozos.length-1].t:0;
-  return {titulo:$("caso").selectedOptions[0].textContent, subtitulo:"Entrevista por voz", fecha:new Date(), duracion:mmss(ult), modelo:Local.activo()?Local.cfg.modelo+" (Ollama, local)":$("mTexto").value.trim(),
+  return {...(metaSesion||capturaCaso()), subtitulo:"Entrevista por voz", duracion:mmss(ult), local:Local.activo(), orden:ordenAsignado?.slice?.()||null, parcial:activo,
     turnos:trozos.map(x=>({quien:x.quien==="IA"?"Asistente":"Persona",t:mmss(x.t),texto:x.texto.trim()})), dudosas:dudReg.map(x=>({t:mmss(x.t),et:x.et,r:x.r})), faltas:faltasReg.slice(), tituloValoraciones:"Valoraciones"};
 }
-const nombreInf=ext=>InformeSwiss.slug($("caso").selectedOptions[0].textContent)+"-informe-"+new Date().toISOString().slice(0,10)+"."+ext;
-$("descInf").onclick=()=>{ if(!ultimoInforme) return; InformeSwiss.descarga(nombreInf("md"),InformeSwiss.construyeMd(ultimoInforme,ctxInforme()),"text/markdown;charset=utf-8"); };
-$("descInfHtml").onclick=()=>{ if(!ultimoInforme) return; InformeSwiss.descarga(nombreInf("html"),InformeSwiss.construyeHtml(ultimoInforme,ctxInforme()),"text/html;charset=utf-8"); };
+const nombreInf=(ctx,ext)=>InformeSwiss.slug(ctx.titulo)+"-informe-"+ctx.fecha.toISOString().slice(0,10)+"."+ext;
+$("descInf").onclick=()=>{ if(!ultimoInforme) return; const {r,ctx}=ultimoInforme; InformeSwiss.descarga(nombreInf(ctx,"md"),InformeSwiss.construyeMd(r,ctx),"text/markdown;charset=utf-8"); };
+$("descInfHtml").onclick=()=>{ if(!ultimoInforme) return; const {r,ctx}=ultimoInforme; InformeSwiss.descarga(nombreInf(ctx,"html"),InformeSwiss.construyeHtml(r,ctx),"text/html;charset=utf-8"); };
 
 /* conversación de ejemplo (escrita a mano; no es salida de ningún modelo) */
 const EJEMPLO=[["IA","Buenos días. Voy a hacerle unas preguntas sobre cómo compra yogures; serán unos cinco minutos, no hay respuestas correctas y sus datos serán anónimos, solo para un trabajo académico. ¿Me da su consentimiento para continuar?"],["Tú","Sí, claro."],["IA","Gracias. ¿Con qué frecuencia compra yogures: nunca, rara vez, a veces o a menudo?"],["Tú","Compro ocho al día, siete días a la semana."],["IA","¿Ocho al día? Quiero asegurarme de haberle entendido bien; cuénteme un poco cómo es eso."],["Tú","Es una exageración. En casa somos cinco y entre todos nos tomamos unos ocho al día."],["IA","Ah, ya, entre los cinco de casa. Le voy a describir un producto. Yogur natural de leche de pastoreo local, elaborado de forma artesanal y con un sabor tradicional y cremoso. Procede de pequeñas granjas de la región y se vende en un tarro de cristal retornable. Precio: 3,20 € el pack de 4. Si lo viera en la estantería, ¿qué haría?"],["Tú","Lo compraría por el tarro, aunque para cinco personas el precio se nos va."],["IA","Ya veo, lo del gasto en casa. Si tuviera que ponerle un número del 1 al 5, donde 1 es «seguro que no lo compraría» y 5 es «seguro que lo compraría», ¿cuál sería?"],["Tú","Un cuatro."],["IA","Un 4, de acuerdo. ¿Quiere añadir algo antes de terminar?"],["Tú","No, nada más."],["IA","Pues muchas gracias por su tiempo. Que tenga un buen día."]];
 $("demo").onclick=()=>{
-  if(activo) return;
-  $("caso").value="yogur"; cargaCaso("yogur");
-  trozos=[]; faltasReg=[]; dudReg=[]; registrados=new Set(); t0=performance.now()-1000; ultimoInforme=null; $("infOut").textContent=""; $("descInf").disabled=true; $("descInfHtml").disabled=true;
+  if(activo||abriendo) return;
+  $("caso").value="yogur"; cargaCaso("yogur"); metaSesion=capturaCaso();
+  trozos=[]; faltasReg=[]; dudReg=[]; registrados=new Set(); t0=performance.now()-1000; ordenAsignado=null; invalidaInforme(); CLV.reinicia();
   EJEMPLO.forEach((x,i)=>{ const u=trozos[trozos.length-1]; anota(x[0],x[1]); trozos[trozos.length-1].t=i*6; });
   estado("Conversación de ejemplo cargada (escrita a mano, no generada por IA).");
 };
@@ -1523,6 +1558,7 @@ $("lcfg").onclick = () => $("fcfg").click();
 $("fcfg").onchange = async e => { try{ const o=JSON.parse(await e.target.files[0].text()); CAMPOS.forEach(f=>{ if(o[f]!==undefined) $(f).value=o[f]; }); LOCAL_CAMPOS.forEach(f=>{ if(typeof o[f]==="string") $(f).value=o[f]; }); aplicaProveedor(); if(o.caso && CASOS[o.caso]) $("caso").value=o.caso; vista(); }catch{ estado("El archivo de configuración no es válido."); } e.target.value=""; };
 
 // ───────── Conexión con Gemini Live ─────────
+let epoca=0, abriendo=false, esperaSetup=0, esperaReintento=0, esperaDespedida=0;
 let claveSes="", handleSes=null, reintentosWs=0, ultimoOkWs=0, empezado=false, reconectando=false, goAwayT=0, goAwayPend=false, minSes=0, instrSes="", GU=null, anIn, anOut, ondas, rafOndas=0, ultimaVoz=0, finAgente=0, dudReg=[], faltasReg=[], registrados=new Set(), cerrando=false, textoTurno="", ordenAsignado=null, ws, ctxIn, ctxOut, stream, nodo, siguiente=0, fuentes=[], trozos=[], activo=false, t0=0, reloj, tope;
 ondas=Ondas.crea($("ondas")); ondas.reposo();
 const estado = (t, vivo) => { $("txtEstado").textContent=t; $("punto").className = vivo ? "on" : ""; };
@@ -1536,10 +1572,16 @@ const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/,"Z");
 const norm = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
 const mmss = s => String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
 
-const token = (clave, min) => GeminiLive.token({clave,modelo:$("modelo").value.trim(),nuevaSesionMs:120000,expiraMs:(min+2)*60000});
+const token = (clave,min) => GeminiLive.token({clave,modelo:$("modelo").value.trim(),nuevaSesionMs:120000,expiraMs:(min+2)*60000,signal:AbortSignal.timeout(20000)});
+function preparaInicio(mensaje){
+  const id=++epoca; abriendo=true; metaSesion=capturaCaso(); $("ini").disabled=true; $("fin").disabled=false;
+  $("desc").disabled=$("csv").disabled=$("irInf").disabled=true;
+  invalidaInforme(); CLV.reinicia(); trozos=[]; faltasReg=[]; dudReg=[]; registrados=new Set(); ordenAsignado=null;
+  $("log").textContent=mensaje; estado(mensaje); return id;
+}
 function pintaLog(){
   $("log").textContent = "";
-  for(const x of trozos){ const d=document.createElement("p"); d.className="t "+(x.quien==="IA"?"ia":""); const b=document.createElement("b"); b.textContent=(x.quien==="IA"?"Asistente":"Persona")+" · "+mmss(x.t); d.append(b,x.quien==="IA"?x.texto:CLV.nodo(x.texto,"t"+trozos.indexOf(x),trozos.indexOf(x)<trozos.length-1)); $("log").append(d); }
+  for(const x of trozos){ const d=document.createElement("p"); d.className="t "+(x.quien==="IA"?"ia":""); const b=document.createElement("b"); b.textContent=(x.quien==="IA"?"Asistente":"Persona")+" · "+mmss(x.t); d.append(b,x.quien==="IA"?x.texto:CLV.nodo(x.texto,"t"+trozos.indexOf(x),activo&&trozos.indexOf(x)<trozos.length-1)); $("log").append(d); }
 }
 function anota(quien, texto){
   const u = trozos[trozos.length-1];
@@ -1582,13 +1624,15 @@ function setupMsg(){ return {setup:{model:"models/"+$("modelo").value.trim(),
   contextWindowCompression:{slidingWindow:{}},
   sessionResumption:handleSes?{handle:handleSes}:{}}}; }
 function conecta(tk){
-  const mio=ws=new WebSocket(GeminiLive.urlWs(tk));
+  const id=epoca, mio=ws=new WebSocket(GeminiLive.urlWs(tk));
+  clearTimeout(esperaSetup);
+  esperaSetup=setTimeout(()=>{if(id===epoca&&ws===mio) falloSocket(mio,{code:1006,reason:"No se confirmó la conexión a tiempo."});},20000);
   mio.onopen=()=>mio.send(JSON.stringify(setupMsg()));
   mio.onmessage=async ev=>{
     const m=JSON.parse(typeof ev.data==="string"?ev.data:await ev.data.text());
     if(ws!==mio) return;
     if(m.error){ const d=Cuota.http(Number(m.error.code)||0,m.error.message||"desconocido",{modelo:$("modelo").value.trim(),fase:"conversación"}); parar("Error del proveedor.",d); return; }
-    if(m.setupComplete){ ultimoOkWs=Date.now(); reconectando=false; if(!empezado){ empezado=true; empezar(minSes); } else estado("En directo. Hable con normalidad.",true); }
+    if(m.setupComplete){ clearTimeout(esperaSetup); abriendo=false; ultimoOkWs=Date.now(); reconectando=false; if(!empezado){ empezado=true; empezar(minSes); } else estado("En directo. Hable con normalidad.",true); }
     if(m.sessionResumptionUpdate?.resumable&&m.sessionResumptionUpdate.newHandle) handleSes=m.sessionResumptionUpdate.newHandle;
     if(m.goAway&&activo&&!goAwayPend){
       /* El proveedor avisa de que cerrará la conexión: se reanuda al terminar el turno del asistente, o poco antes del plazo. */
@@ -1600,50 +1644,63 @@ function conecta(tk){
     if(c.inputTranscription?.text){ anota("Tú",c.inputTranscription.text); SIL&&SIL.voz(); }
     if(c.outputTranscription?.text){ anota("IA",c.outputTranscription.text); textoTurno+=c.outputTranscription.text;
       const ci=$("cierre").value.trim(); if(ci && !cerrando && norm(textoTurno).includes(norm(ci))) cerrando=true; }
-    if(c.turnComplete){ textoTurno=""; if(cerrando && activo){ activo=false; const resto=Math.max(0,(siguiente-ctxOut.currentTime))*1000; setTimeout(()=>parar("Entrevista finalizada tras la despedida."),resto+1200); }
+    if(!c.interrupted) for(const p of c.modelTurn?.parts||[]) if(p.inlineData?.mimeType?.startsWith("audio/pcm")) reproduce(p.inlineData.data);
+    if(c.turnComplete){ textoTurno=""; if(cerrando && activo){ activo=false; const resto=Math.max(0,(siguiente-ctxOut.currentTime))*1000; esperaDespedida=setTimeout(()=>parar("Entrevista finalizada tras la despedida."),resto+1200); }
       else if(goAwayPend&&activo) reconecta(0); }
-    for(const p of c.modelTurn?.parts||[]) if(p.inlineData?.mimeType?.startsWith("audio/pcm")) reproduce(p.inlineData.data);
   };
   mio.onerror=()=>{ if(ws===mio) estado("Error de conexión con Google.",activo); };
-  mio.onclose=ev=>{
-    if(ws!==mio||reconectando) return;
-    const pol=GeminiLive.politicaCierre(ev,{modelo:$("modelo").value.trim(),listo:activo,reintentos:reintentosWs,ultimoOk:ultimoOkWs,permiteReintento:activo&&!!handleSes&&!cerrando});
-    if(pol.accion==="reintentar"){ reintentosWs=pol.reintentos; reconecta(pol.espera); return; }
-    parar(activo||ev.code!==1000?"Sesión cerrada por Google.":"Sesión cerrada.",ev.code===1000?null:pol.diag);
-  };
+  mio.onclose=ev=>falloSocket(mio,ev);
+}
+function falloSocket(mio,ev){
+  if(ws!==mio) return;
+  clearTimeout(esperaSetup);
+  mio.onclose=null; mio.onmessage=null; mio.onopen=null; ws=null;
+  try{ mio.close(); }catch{}
+  // Si llega el cierre antiguo durante GoAway, ya hay un intento en espera.
+  if(esperaReintento) return;
+  reconectando=false;
+  const pol=GeminiLive.politicaCierre(ev,{modelo:$("modelo").value.trim(),listo:activo,reintentos:reintentosWs,ultimoOk:ultimoOkWs,permiteReintento:activo&&!!handleSes&&!cerrando});
+  ultimoOkWs=0;
+  if(pol.accion==="reintentar"){ reintentosWs=pol.reintentos; reconecta(pol.espera); return; }
+  const msg=ev.reason==="No se confirmó la conexión a tiempo."?ev.reason:activo||ev.code!==1000?"Sesión cerrada por Google.":"Sesión cerrada.";
+  parar(msg,ev.code===1000?null:pol.diag);
 }
 /* Reanuda la sesión con un token nuevo (los tokens son de un solo uso) conservando el audio, el reloj y el contexto de la conversación. */
 function reconecta(espera){
   if(!activo||reconectando||!claveSes||!handleSes) return;
   reconectando=true; goAwayPend=false; clearTimeout(goAwayT);
   estado("Reanudando la conexión con Google…",true);
-  setTimeout(async()=>{
-    if(!activo) return;
-    try{ const tk=await token(claveSes,minSes); if(!activo) return; const viejo=ws; conecta(tk); try{ viejo&&viejo.close(); }catch{} }
-    catch(e){ reconectando=false; parar(e.message||"No se pudo reanudar la conexión.",e.diag); }
+  const id=epoca;
+  // Mantener el temporizador marcado también durante la petición del token.
+  esperaReintento=setTimeout(async()=>{
+    if(id!==epoca||!activo) return;
+    try{ const tk=await token(claveSes,minSes); if(id!==epoca||!activo) return; esperaReintento=0; const viejo=ws; conecta(tk); try{ viejo&&viejo.close(); }catch{} }
+    catch(e){ if(id===epoca){ reconectando=false; parar(e.message||"No se pudo reanudar la conexión.",e.diag); } }
   },espera||0);
 }
 
 async function iniciar(){
+  if(activo||abriendo||!$("consent").checked) return;
   if(Local.activo()) return iniciarLocal();
   const clave=$("clave").value.trim();
   if(!clave){ estado("Introduzca su clave de Gemini."); return; }
-  $("ini").disabled=true; trozos=[]; $("log").innerHTML='<p class="vacio">Conectando…</p>'; estado("Conectando…");
+  const id=preparaInicio("Conectando…");
   try{
     ctxOut=new AudioContext({sampleRate:24000}); ctxIn=new AudioContext({sampleRate:16000});
-    await Promise.all([ctxOut.resume(),ctxIn.resume()]);
+    await Promise.all([ctxOut.resume(),ctxIn.resume()]); if(id!==epoca) return;
     anOut=ctxOut.createAnalyser(); anOut.fftSize=256; anOut.connect(ctxOut.destination);
     /* Control automático de ganancia activado: un micrófono de portátil entrega la voz a un nivel bajo y, sin él, la puerta de ruido la descartaba. */
-    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    await ctxIn.audioWorklet.addModule("data:application/javascript;base64,"+btoa(WORKLET));
-    const min=parseInt($("dur").value,10), tk=await token(clave,min);
+    const mic=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if(id!==epoca){ mic.getTracks().forEach(t=>t.stop()); return; } stream=mic;
+    await ctxIn.audioWorklet.addModule("data:application/javascript;base64,"+btoa(WORKLET)); if(id!==epoca) return;
+    const min=parseInt($("dur").value,10), tk=await token(clave,min); if(id!==epoca) return;
     ordenAsignado = elementos().length ? barajar(elementos()) : null;
     faltasReg=[]; dudReg=[]; registrados=new Set(); cerrando=false; textoTurno=""; pintaFaltas();
     $("clave").value="";
     claveSes=clave; minSes=min; handleSes=null; reintentosWs=0; empezado=false; reconectando=false; goAwayPend=false;
     instrSes=instrucciones(ordenAsignado)+"\nMantén siempre la misma voz, el mismo timbre y el mismo acento durante toda la entrevista.";
     conecta(tk);
-  }catch(e){ parar(e.name==="NotAllowedError"?"Permita el acceso al micrófono.":e.message,e.diag); }
+  }catch(e){ if(id===epoca) parar(e.name==="NotAllowedError"?"Permita el acceso al micrófono.":e.message,e.diag); }
 }
 const rmsAn=an=>{ const d=new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let q=0; for(const v of d){ const x=(v-128)/128; q+=x*x; } return Math.sqrt(q/d.length); };
 function bucleOndas(){
@@ -1679,7 +1736,7 @@ function empezar(min){
       if(PU){ if(PU.abierta) SIL.voz(); }
       else if(fuentes.length===0){ const v=new Int16Array(e.data); let q=0; for(let i=0;i<v.length;i++){ const d=v[i]/32768; q+=d*d; } const rms=Math.sqrt(q/Math.max(1,v.length)); golpes=rms>0.02?golpes+1:Math.max(0,golpes-0.25); if(golpes>=3){ golpes=0; SIL.voz(); } }
     }
-    if(activo&&!cerrando&&ws.readyState===1&&ws.bufferedAmount<64000) for(const x of piezas) ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:b64(x)}}}));
+    if(activo&&!cerrando&&ws?.readyState===1&&ws.bufferedAmount<64000) for(const x of piezas) ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:b64(x)}}}));
   };
   const s=$("saludo").value.trim(); if(s) ws.send(JSON.stringify({realtimeInput:{text:s}}));
   SIL=Silencio.crea({
@@ -1692,13 +1749,15 @@ function empezar(min){
   });
 }
 function parar(msg,diag){
+  epoca++; abriendo=false; clearTimeout(esperaSetup); clearTimeout(esperaReintento); clearTimeout(esperaDespedida); esperaReintento=0; CLV.reinicia(true);
+  if(nodo) nodo.port.onmessage=null; nodo=null;
   if(typeof MOT!=="undefined"&&MOT){ MOT.detiene(); MOT=null; }
   if(SIL){ SIL.detiene(); SIL=null; } PU=null;
   activo=false; callar(); clearInterval(reloj); clearTimeout(tope);
   clearTimeout(goAwayT); claveSes=""; handleSes=null; empezado=false; reconectando=false; goAwayPend=false; GU=null;
   cancelAnimationFrame(rafOndas); if(ondas) ondas.reposo(); if($("ondasTxt")){ $("ondasTxt").className=""; $("ondasTxt").textContent=""; } anIn=anOut=null;
-  if(ws){ ws.onclose=null; try{ws.close()}catch{} }
-  stream&&stream.getTracks().forEach(t=>t.stop());
+  if(ws){ ws.onclose=ws.onmessage=ws.onopen=null; try{ws.close()}catch{} ws=null; }
+  stream&&stream.getTracks().forEach(t=>t.stop()); stream=null;
   ctxIn&&ctxIn.close().catch(()=>{}); ctxOut&&ctxOut.close().catch(()=>{});
   $("ini").disabled=!$("consent").checked; $("fin").disabled=true; estado((msg||"En espera.")+(trozos.length?" Informe y CSV disponibles con el botón «Informe ↓».":""));
   let dg=$("diagCuota"); if(!dg){ dg=document.createElement("div"); dg.id="diagCuota"; dg.setAttribute("role","alert"); $("estado").after(dg); }
@@ -1794,13 +1853,14 @@ function empezarLocal(min){
   });
 }
 async function iniciarLocal(){
-  $("ini").disabled=true; trozos=[]; $("log").innerHTML='<p class="vacio">Comprobando Ollama…</p>'; estado("Comprobando Ollama…");
+  const id=preparaInicio("Comprobando Ollama…");
   try{
     aplicaProveedor(); const c=Local.cfg;
-    const ms=await Local.listModels(c.url);
+    const ms=await Local.listModels(c.url); if(id!==epoca) return;
     if(!ms.some(x=>x.name===c.modelo||x.name===c.modelo+":latest")) throw new Error("Ollama no tiene instalado «"+c.modelo+"». Instálelo con «ollama pull "+c.modelo+"» o elíjalo en «Buscar modelos».");
     if(c.stt==="webspeech"&&!(window.SpeechRecognition||window.webkitSpeechRecognition)) throw new Error("Este navegador no incluye reconocimiento de voz. Use Chrome o Edge, o elija un servidor de transcripción local.");
-    if(c.stt==="http") stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+    if(c.stt==="http"){ const mic=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+      if(id!==epoca){ mic.getTracks().forEach(t=>t.stop()); return; } stream=mic; }
     ordenAsignado = elementos().length ? barajar(elementos()) : null;
     faltasReg=[]; dudReg=[]; registrados=new Set(); cerrando=false; textoTurno=""; pintaFaltas();
     const min=parseInt($("dur").value,10);
@@ -1811,17 +1871,17 @@ async function iniciarLocal(){
       alUsuario:t=>{ anota("Tú",t); SIL&&SIL.voz(); },
       alVoz:()=>{ SIL&&SIL.voz(); },
       alAsistente:t=>{ anota("IA",t); textoTurno+=t; const ci=$("cierre").value.trim(); if(ci&&!cerrando&&norm(textoTurno).includes(norm(ci))){ cerrando=true; MOT&&(MOT.cerrando=true); } },
-      alTurno:()=>{ textoTurno=""; if(cerrando&&activo){ activo=false; setTimeout(()=>parar("Entrevista finalizada tras la despedida."),800); } },
+      alTurno:()=>{ textoTurno=""; if(cerrando&&activo){ activo=false; esperaDespedida=setTimeout(()=>parar("Entrevista finalizada tras la despedida."),800); } },
       alEstado:t=>{ if(activo) estado(t,true); },
-      alError:e=>{ estado("Incidencia: "+e.message,true); }
+      alError:(e,parcial)=>{ if(id!==epoca) return; if(parcial){ anota("IA"," [respuesta interrumpida]"); textoTurno=""; cerrando=false; if(MOT) MOT.cerrando=false; } estado("Incidencia: "+e.message,true); }
     });
-    empezarLocal(min);
+    abriendo=false; empezarLocal(min);
     const s=$("saludo").value.trim();
     MOT.inicia(s||"Comience la entrevista.");
-  }catch(e){ parar(e.message); }
+  }catch(e){ if(id===epoca) parar(e.message); }
 }
 aplicaProveedor();
-$("consent").onchange=e=>{ if(!activo) $("ini").disabled=!e.target.checked; };
+$("consent").onchange=e=>{ if(!activo&&!abriendo) $("ini").disabled=!e.target.checked; };
 $("ini").onclick=iniciar; $("fin").onclick=()=>parar("Entrevista finalizada.");
 $("desc").onclick=()=>descarga("transcripcion.txt",(ordenAsignado ? "Orden asignado: "+ordenAsignado.join(" → ")+"\n\n" : "")+trozos.map(x=>"["+mmss(x.t)+"] "+(x.quien==="IA"?"Asistente":"Persona")+": "+x.texto).join("\n\n")+"\n"+($("faltas").value.trim() ? "\nDATOS QUE LA PERSONA ECHÓ EN FALTA (detección automática; revisar):\n"+(faltasReg.length ? faltasReg.map(t=>"- "+t).join("\n") : "- ninguno detectado")+"\n" : "")+($("dudosas").value.trim() ? "\nRESPUESTAS DUDOSAS O INCOHERENTES (detección automática; el investigador decide su exclusión):\n"+(dudReg.length ? dudReg.map(x=>"- ["+mmss(x.t)+"] "+x.et+": "+x.r).join("\n") : "- ninguna detectada")+"\n" : ""),"text/plain;charset=utf-8");
 </script>

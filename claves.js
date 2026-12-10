@@ -12,6 +12,7 @@ function crea(o){
   const I=root.InformeSwiss;
   if(!document.getElementById("kw-css")){const s=document.createElement("style");s.id="kw-css";s.textContent=CSS;document.head.appendChild(s)}
   const cache=new Map(), timers=new Map(), enCurso=new Set();
+  let ciclo=new AbortController();
   const M={activo:true,error:"",cache,modelo:"gemini-3.8-flash"};
   const lim=t=>String(t).toLowerCase();
   function valida(texto,lista){
@@ -33,7 +34,7 @@ function crea(o){
     if(M.error) return est(M.error,true);
     est("Activo.");
   }
-  async function analiza(texto){
+  async function analiza(texto,signal){
     const clave=o.obtenClave(), local=!!(globalThis.Local&&globalThis.Local.activo&&globalThis.Local.activo()); if((!clave&&!local)||!I) return;
     const prompt="Marcas palabras clave en tiempo real de lo que dice una persona durante una conversación, para que quien entrevista sepa en qué centrarse.\n\n"+
      "MOTIVO DE LA EXPERIENCIA:\n"+o.obtenContexto()+"\n\n"+
@@ -41,7 +42,7 @@ function crea(o){
      "tipo «foco»: tema, motivación, objeción o emoción que conviene profundizar. tipo «dato»: cifra, nombre, plazo, importe o decisión concreta. "+
      "«codigo»: elige el que mejor encaje de esta lista: "+Object.entries(COD).map(([k,v])=>k+" ("+v[0]+")").join(", ")+".\n\nTEXTO DE LA PERSONA:\n"+texto;
     /* Tiempo de espera: 20 s por intento y 45 s en total (la serie 3 con razonamiento bajo); si el modelo elegido no responde, llamaTexto prueba otros. */
-    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true,auxiliar:true}),52000);
+    const r=await conTope(I.llamaTexto(M.modelo,clave,prompt,SCHEMA,{porPeticion:20000,total:45000,pensar:true,auxiliar:true,signal}),52000);
     return valida(texto,r.datos&&r.datos.claves);
   }
   const ESPERAS=[4000,12000,25000];
@@ -53,13 +54,16 @@ function crea(o){
   function ejecuta(texto,id){
     if(cache.has(texto)||enCurso.has(texto)) return;
     enCurso.add(texto); refresca();
-    cola=cola.then(async()=>{ const d=GAP-(Date.now()-ultimo); if(d>0) await pausa(d); ultimo=Date.now(); return corre(texto,id); }).catch(()=>{});
+    const signal=ciclo.signal;
+    cola=cola.then(async()=>{ const d=GAP-(Date.now()-ultimo); if(d>0) await pausa(d); if(signal.aborted||!M.activo){ if(!signal.aborted){ enCurso.delete(texto); refresca(); } return; } ultimo=Date.now(); return corre(texto,id,signal); }).catch(()=>{});
   }
-  async function corre(texto,id){
+  async function corre(texto,id,signal){
     try{
-      cache.set(texto,await analiza(texto)||[]); fallos.delete(texto); M.error="";
+      const resultado=await analiza(texto,signal); if(signal.aborted) return;
+      cache.set(texto,resultado||[]); fallos.delete(texto); M.error="";
       if(o.alCambiar) o.alCambiar();
     }catch(e){
+      if(signal.aborted) return;
       /* Cuota (429): sin reintentos automáticos; las palabras clave se pausan el tiempo que indique Google y se reanudan solas en el siguiente turno. */
       if(e.cuota||e.status===429){
         const C=globalThis.Cuota, ms=(C&&C.enPausa())||60000, dia=e.diag&&e.diag.tipo==="cuota-dia";
@@ -72,7 +76,7 @@ function crea(o){
         const w=ESPERAS[n-1]; M.error="Palabras clave: "+(e.message||"error")+" Reintento "+n+"/"+ESPERAS.length+" en "+Math.round(w/1000)+" s.";
         const h=setTimeout(()=>{ timers.delete(id); ejecuta(texto,id); },w); timers.set(id,{texto,h});
       }else M.error="Palabras clave: no se pudo analizar tras "+ESPERAS.length+" reintentos ("+(e.message||"error")+").";
-    }finally{ enCurso.delete(texto); refresca(); }
+    }finally{ if(!signal.aborted){ enCurso.delete(texto); refresca(); } }
   }
   function pide(texto,id){
     if(!M.activo||texto.trim().length<12||cache.has(texto)||enCurso.has(texto)) return;
@@ -100,7 +104,7 @@ function crea(o){
   };
   /* Forzar la anotación: descarta lo anotado y analiza de nuevo todas las intervenciones, escalonadas para no saturar la cuota. */
   M.reanota=()=>{ M.reintenta(); cache.clear(); M.escalon=0; M.activo=true; if(o.alCambiar) o.alCambiar(); };
-  M.reinicia=()=>{fallos.clear();cache.clear();timers.forEach(x=>clearTimeout(x.h));timers.clear();enCurso.clear()};
+  M.reinicia=(conserva=false)=>{ciclo.abort();ciclo=new AbortController();cola=Promise.resolve();fallos.clear();if(!conserva)cache.clear();timers.forEach(x=>clearTimeout(x.h));timers.clear();enCurso.clear();M.error="";est("");};
   return M;
 }
 root.Claves={crea};

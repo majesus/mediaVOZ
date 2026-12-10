@@ -13,3 +13,9 @@ Módulo independiente de Live Lab: una sola página (`entrevistador.html`) que s
 `proyecto-yogures-v2e.json` y `instrucciones-yogures-v2e.txt` contienen el proyecto del test de conceptos; `INFORME_V2E.md` e `INFORME_V2F.md`, los cambios y las pruebas. Datos ficticios; uso docente. Verificado con Google simulado; sin probar con clave real, Firefox ni Safari.
 
 **Proveedor local (Ollama):** se selecciona «Ollama» en Configuración → Proveedor. El texto se ejecuta en el propio equipo; la voz usa el reconocimiento y la síntesis del navegador o servidores locales compatibles con OpenAI. Entrevista por turnos, sin interrupción. Configure `OLLAMA_ORIGINS` con el origen de la página. Con el reconocimiento de Chrome el audio lo procesa Google; para un modo íntegramente local use un STT local. Tras editar `local-ollama.js` o `cuota.js`, ejecute `node scripts/sincroniza.mjs`.
+
+### Informes y cierre de la sesión
+
+Cada informe se genera sobre una copia de la transcripción en ese momento; si la entrevista sigue en curso, la descarga indica que el corte es parcial. Al iniciar otra entrevista se invalida el informe anterior. Una cita comprobada debe coincidir con un solo turno de la persona y muestra su marca de tiempo; eso no sustituye la revisión del audio. La conversación sigue siendo transitoria: descargue lo que necesite antes de iniciar otra.
+
+Si el flujo de Ollama se corta antes del final, el texto recibido se marca como parcial y no se conserva como turno completo en el historial del modelo. Finalizar cancela también el audio HTTP pendiente o en reproducción.
