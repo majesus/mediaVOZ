@@ -50,6 +50,7 @@ Lo que sí debes saber: tu voz (y la imagen de la cámara, si la activas) se env
 
 - **Informe de la conversación en `.md` y `.html`** (diseño suizo clásico: IBM Plex Sans, un solo acento rojo, modo oscuro automático, imprimible a PDF). En Live Lab, el botón **Informe (.md / .html)** junto a *Descargar TXT* abre un cuadro para elegir el modelo de texto y generarlo; incluye resumen, hallazgos, citas comprobadas contra la transcripción, datos y decisiones, alertas, seguimiento y la transcripción como anexo.
 - **Palabras clave en directo.** Mientras habla la persona, se marcan con color las expresiones relacionadas con el motivo de la experiencia (PRE precio, CONF confianza, CANT cantidad, PLAZ plazo…). Una petición de texto por intervención terminada, con `gemini-2.5-flash-lite` por defecto (desplegable para cambiarlo) y con un interruptor para desactivarlas.
+- **Proveedor local (Ollama).** En **Configuración → Proveedor** del entrevistador puede elegir *Ollama*: el modelo de texto, el informe y las palabras clave se ejecutan en su equipo, sin clave ni cuota de Google. La voz la aportan el reconocimiento y la síntesis del navegador, o servidores locales compatibles con OpenAI (`/audio/transcriptions` y `/audio/speech`). Es una entrevista por turnos, sin interrupción. Requiere `OLLAMA_ORIGINS` con el origen de la página (por ejemplo `http://localhost:8000`) y solo admite direcciones `localhost` y `127.0.0.1`. Con el reconocimiento de voz de Chrome el audio lo procesa Google: para un modo íntegramente local use un servidor STT local. **GPT-Live de OpenAI** no se ofrece todavía: su documentación exige que un servidor propio cree las sesiones y no admite la clave en el navegador.
 - **Gestión de cuota.** Un cierre por cuota (código 1011 «You exceeded your current quota» o HTTP 429) no se reintenta: se muestra la causa, el modelo, la hora y la respuesta íntegra de Google, con enlace al uso en AI Studio. Los cierres transitorios se reintentan hasta tres veces con espera progresiva. Las palabras clave en directo se pausan tras un 429 sin interrumpir la conversación.
 - **Privacidad.** El entrevistador exige confirmar el consentimiento informado antes de iniciar; véase [privacidad.html](privacidad.html). Las páginas aplican una política de seguridad de contenidos restrictiva.
 - **Modelos.** Se mantienen los valores por defecto de cada pantalla; los modelos de texto auxiliares prueban como máximo dos alternativas ante 503 o 500.
@@ -128,6 +129,8 @@ mediaVOZ/
 ├── SECURITY.md            Política de seguridad y medidas aplicadas
 ├── tests/                 Pruebas unitarias (node:test) y de navegador (Playwright)
 ├── cuota.js               Diagnóstico de cuota y errores de Gemini
+├── local-ollama.js        Proveedor local: Ollama, STT y TTS (copia embebida en el entrevistador)
+├── scripts/sincroniza.mjs Mantiene las copias embebidas; las pruebas fallan si se desincronizan
 ├── piloto-empresas.html   Interfaz
 ├── piloto-empresas.css    Estilo
 ├── piloto-casos.js        Casos, datos ficticios, funciones y base de operaciones

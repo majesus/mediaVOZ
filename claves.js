@@ -34,7 +34,7 @@ function crea(o){
     est("Activo.");
   }
   async function analiza(texto){
-    const clave=o.obtenClave(); if(!clave||!I) return;
+    const clave=o.obtenClave(), local=!!(globalThis.Local&&globalThis.Local.activo&&globalThis.Local.activo()); if((!clave&&!local)||!I) return;
     const prompt="Marcas palabras clave en tiempo real de lo que dice una persona durante una conversación, para que quien entrevista sepa en qué centrarse.\n\n"+
      "MOTIVO DE LA EXPERIENCIA:\n"+o.obtenContexto()+"\n\n"+
      "Devuelve entre 0 y 3 expresiones de 1 a 4 palabras, copiadas LITERALMENTE del texto, que sean clave para ese motivo. No marques relleno, saludos ni palabras genéricas; si nada es relevante, devuelve una lista vacía. "+
@@ -76,7 +76,7 @@ function crea(o){
   }
   function pide(texto,id){
     if(!M.activo||texto.trim().length<12||cache.has(texto)||enCurso.has(texto)) return;
-    if(!o.obtenClave()){ est("Sin clave de Gemini: introdúzcala para marcar palabras clave."); return; }
+    if(!o.obtenClave()&&!(globalThis.Local&&globalThis.Local.activo&&globalThis.Local.activo())){ est("Sin clave de Gemini: introdúzcala para marcar palabras clave."); return; }
     if(Date.now()<(M.bloqueo||0)||(globalThis.Cuota&&globalThis.Cuota.enPausa())||(fallos.get(texto)||0)>ESPERAS.length) return;
     const previo=timers.get(id); if(previo&&previo.texto===texto) return;
     if(previo) clearTimeout(previo.h);
