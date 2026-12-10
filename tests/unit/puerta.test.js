@@ -51,3 +51,18 @@ test("ruido continuo: se fuerza el cierre tras el turno máximo", () => {
   assert.equal(forzado >= 1, true);
   assert.equal(P.forzados >= 1, true);
 });
+
+test("regresión: la voz de un micrófono de portátil (RMS ≈ 0,012) abre la puerta tras un silencio de sala", () => {
+  const P = Puerta.crea({});
+  for (let i = 0; i < 40; i++) P.proceso(trama(0.003), false);
+  let salida = 0;
+  for (let i = 0; i < 30; i++) salida += P.proceso(trama(0.017), false).filter(b => !esSilencio(b)).length;
+  assert.ok(salida > 0, "la puerta no dejó pasar voz de nivel bajo");
+  assert.equal(P.abierta, true);
+});
+
+test("la puerta expone el último nivel y el umbral vigente (para el indicador de voz)", () => {
+  const P = Puerta.crea({});
+  P.proceso(trama(0.05), false);
+  assert.ok(P.ultimo > 0.03 && P.umbral > 0);
+});

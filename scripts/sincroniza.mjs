@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const destino = path.join(raiz, "entrevistador-voz", "entrevistador.html");
-const MODULOS = ["cuota.js", "gemini-live.js", "local-ollama.js"];
+const MODULOS = ["cuota.js", "gemini-live.js", "local-ollama.js", "ondas.js", "puerta.js", "silencio.js"];
 const comprueba = process.argv.includes("--comprueba");
 
 let html = fs.readFileSync(destino, "utf8"), difiere = [];
