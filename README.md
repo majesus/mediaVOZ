@@ -2,7 +2,9 @@
 
 # mediaVOZ · Live Lab
 
-**Asistentes de voz para los negocios: nueve experiencias para probar en directo, en tu propio ordenador, con tu propia clave gratuita de Google AI Studio.**
+**Entrevistas y asistentes de voz con IA, con informe verificable contra la transcripción. Se ejecuta en el navegador, sin servidor, con tu propia clave de Google AI Studio.**
+
+[Presentación del producto](index.html) · [Entrevistador de voz](entrevistador-voz/entrevistador.html) · [Live Lab](piloto-empresas.html) · [Privacidad y RGPD](privacidad.html) · [Seguridad](SECURITY.md)
 
 Seminario *Inteligencia artificial en los negocios* · Universidad de Sevilla
 
@@ -48,8 +50,10 @@ Lo que sí debes saber: tu voz (y la imagen de la cámara, si la activas) se env
 
 - **Informe de la conversación en `.md` y `.html`** (diseño suizo clásico: IBM Plex Sans, un solo acento rojo, modo oscuro automático, imprimible a PDF). En Live Lab, el botón **Informe (.md / .html)** junto a *Descargar TXT* abre un cuadro para elegir el modelo de texto y generarlo; incluye resumen, hallazgos, citas comprobadas contra la transcripción, datos y decisiones, alertas, seguimiento y la transcripción como anexo.
 - **Palabras clave en directo.** Mientras habla la persona, se marcan con color las expresiones relacionadas con el motivo de la experiencia (PRE precio, CONF confianza, CANT cantidad, PLAZ plazo…). Una petición de texto por intervención terminada, con `gemini-2.5-flash-lite` por defecto (desplegable para cambiarlo) y con un interruptor para desactivarlas.
-- **Modelos por defecto.** Conversación: `gemini-2.5-flash-native-audio-preview-12-2025`. Texto (informe, configuración asistida): `gemini-2.5-flash`. Si Google responde 503, 429 o 500, la página prueba automáticamente otros modelos de texto.
-- **Entrevistador de voz** (`entrevistador-voz/`): módulo independiente con configuración asistida, protocolo con criterio, informe en `.md` y `.html`, CSV y palabras clave. Material del seminario en `seminario/` (presentación y guion).
+- **Gestión de cuota.** Un cierre por cuota (código 1011 «You exceeded your current quota» o HTTP 429) no se reintenta: se muestra la causa, el modelo, la hora y la respuesta íntegra de Google, con enlace al uso en AI Studio. Los cierres transitorios se reintentan hasta tres veces con espera progresiva. Las palabras clave en directo se pausan tras un 429 sin interrumpir la conversación.
+- **Privacidad.** El entrevistador exige confirmar el consentimiento informado antes de iniciar; véase [privacidad.html](privacidad.html). Las páginas aplican una política de seguridad de contenidos restrictiva.
+- **Modelos.** Se mantienen los valores por defecto de cada pantalla; los modelos de texto auxiliares prueban como máximo dos alternativas ante 503 o 500.
+- **Entrevistador de voz** (`entrevistador-voz/`): módulo independiente con configuración asistida, protocolo con criterio, informe en `.md` y `.html`, CSV y palabras clave.
 
 ---
 
@@ -85,7 +89,7 @@ y entra en **http://localhost:8000/piloto-empresas.html**.
 
 ### Alternativa: usarla directamente en la web
 
-Si el repositorio tiene activado **GitHub Pages** (Settings → Pages → *Deploy from a branch* → `main` / raíz), la aplicación está disponible en **https://majesus.github.io/mediaVOZ/** y no hay que descargar nada. Funciona por HTTPS, de modo que el micrófono no da problemas. Cada persona pega su propia clave en Configuración; la web no incluye ninguna.
+Si el repositorio tiene activado **GitHub Pages** (Settings → Pages → *Deploy from a branch* → `main` / raíz), la presentación está en **https://majesus.github.io/mediaVOZ/**, Live Lab en `/piloto-empresas.html` y el entrevistador en `/entrevistador-voz/entrevistador.html`; no hay que descargar nada. Funciona por HTTPS, de modo que el micrófono no da problemas. Cada persona pega su propia clave en Configuración; la web no incluye ninguna.
 
 ### 4 · Configura y habla
 
@@ -119,7 +123,10 @@ Si el repositorio tiene activado **GitHub Pages** (Settings → Pages → *Deplo
 
 ```
 mediaVOZ/
-├── index.html             Interfaz (copia de piloto-empresas.html, para GitHub Pages)
+├── index.html             Página de presentación del producto
+├── privacidad.html        Privacidad y protección de datos (RGPD)
+├── SECURITY.md            Política de seguridad y medidas aplicadas
+├── cuota.js               Diagnóstico de cuota y errores de Gemini
 ├── piloto-empresas.html   Interfaz
 ├── piloto-empresas.css    Estilo
 ├── piloto-casos.js        Casos, datos ficticios, funciones y base de operaciones
@@ -129,7 +136,6 @@ mediaVOZ/
 ├── claves.js              Palabras clave en directo (marcador y etiqueta)
 ├── claves-live.js         Integración de las palabras clave en Live Lab
 ├── entrevistador-voz/     Entrevistador de voz (una sola página) y su documentación
-├── seminario/             Presentación y guion del seminario
 ├── PROMPT_LIVE_LAB.md     Prompt maestro para reconstruirla con un asistente de código
 └── README.md
 ```
@@ -155,6 +161,18 @@ mediaVOZ/
 
 ---
 
+## Estado del prototipo
+
+| Área | Estado |
+|---|---|
+| Flujo de entrevista e informe | Funcional; verificado con pruebas automatizadas contra un servicio de Google simulado |
+| Gestión de cuota | Probada con cierres simulados; pendiente de contrastar con cuotas reales |
+| Navegadores | Probado en Chrome; pendiente Firefox y Safari |
+| Validación con usuarios | Pendiente: pilotos con entrevistados reales |
+| Uso institucional | Pendiente: servidor propio que emita tokens efímeros, sin claves en el cliente |
+
+---
+
 ## Documentación
 
 [Live API · capacidades](https://ai.google.dev/gemini-api/docs/live-guide) · [Herramientas y funciones](https://ai.google.dev/gemini-api/docs/live-tools) · [Tokens efímeros](https://ai.google.dev/gemini-api/docs/ephemeral-tokens) · [Límites de uso](https://ai.google.dev/gemini-api/docs/rate-limits) · [Condiciones de la API](https://ai.google.dev/gemini-api/terms)
@@ -163,6 +181,6 @@ mediaVOZ/
 
 <div align="center">
 
-Material docente con fines educativos · Datos y empresas ficticios · No apto para producción
+Prototipo · Datos y empresas ficticios en las demostraciones · Para entrevistas con personas reales, lea antes la [política de privacidad](privacidad.html)
 
 </div>
