@@ -66,3 +66,30 @@ test("la puerta expone el último nivel y el umbral vigente (para el indicador d
   P.proceso(trama(0.05), false);
   assert.ok(P.ultimo > 0.03 && P.umbral > 0);
 });
+
+/* ---------- Guardia anti-eco ---------- */
+test("guardia: el eco del asistente (nivel moderado) no sale mientras suena; la voz fuerte sostenida sí interrumpe", () => {
+  const G = Puerta.guardia({ sensibilidad: "medium" });
+  let t = 1000, enviado = 0;
+  for (let i = 0; i < 20; i++) { enviado += G.proceso(trama(0.03), true, t).filter(b => !esSilencio(b)).length; t += 20; }
+  assert.equal(enviado, 0, "el eco no debe enviarse");
+  let voz = 0;
+  for (let i = 0; i < 20; i++) { voz += G.proceso(trama(0.12), true, t).filter(b => !esSilencio(b)).length; t += 20; }
+  assert.ok(voz > 0, "una voz fuerte debe poder interrumpir");
+  assert.equal(G.abierta, true);
+});
+
+test("guardia: sin reproducción pasa todo, y se conserva el comienzo si la persona ya hablaba al terminar el asistente", () => {
+  const G = Puerta.guardia({});
+  let t = 0;
+  for (let i = 0; i < 5; i++) { G.proceso(trama(0.1), true, t); t += 20; }   // voz fuerte durante la reproducción, aún sin abrir
+  G.abierta = false;
+  const piezas = G.proceso(trama(0.1), false, t + 400);
+  assert.ok(piezas.length >= 1 && !esSilencio(piezas[piezas.length - 1]));
+  assert.equal(G.proceso(trama(0.02), false, t + 420).length, 1);
+});
+
+test("guardia: con la interrupción desactivada envía silencio mientras suena el asistente", () => {
+  const G = Puerta.guardia({ interrumpe: false });
+  assert.ok(G.proceso(trama(0.5), true, 0).every(esSilencio));
+});
