@@ -173,3 +173,19 @@ test("listModels descarta los modelos solo de incrustaciones y marca herramienta
   assert.deepEqual(lista.map(m => m.name), ["qwen3:14b", "gemma3:12b", "antiguo:1b"]);
   assert.equal(lista[0].herramientas, true); assert.equal(lista[0].razona, true); assert.equal(lista[1].herramientas, false);
 });
+
+test("vocesSistema y elegirVoz: prefiere la local en es-ES, respeta la elegida y señala las naturales en línea", () => {
+  const voces = [
+    { name: "Microsoft Helena - Spanish (Spain)", lang: "es-ES", localService: true },
+    { name: "Microsoft Sonia Online (Natural) - Spanish (Spain)", lang: "es-ES", localService: false },
+    { name: "Microsoft Alex - English (US)", lang: "en-US", localService: true },
+    { name: "Google español de Estados Unidos", lang: "es-US", localService: false }];
+  const lista = L.vocesSistema({ speechSynthesis: { getVoices: () => voces } });
+  assert.equal(lista.length, 3, "solo voces en español");
+  assert.equal(lista[0].name, "Microsoft Sonia Online (Natural) - Spanish (Spain)");
+  assert.equal(lista[0].natural, true); assert.equal(lista[0].local, false);
+  assert.equal(L.elegirVoz(lista, "").name, "Microsoft Helena - Spanish (Spain)");
+  assert.equal(L.elegirVoz(lista, "Microsoft Sonia Online (Natural) - Spanish (Spain)").local, false);
+  assert.equal(L.elegirVoz(lista, "no existe").name, "Microsoft Helena - Spanish (Spain)");
+  assert.equal(L.elegirVoz([], ""), null);
+});

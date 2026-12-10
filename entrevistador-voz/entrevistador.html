@@ -138,6 +138,9 @@
         <div><label for="sttTipo">Reconocimiento de voz (STT)</label><select id="sttTipo"><option value="webspeech" selected>Navegador (Chrome o Edge)</option><option value="http">Servidor local compatible con OpenAI</option></select></div>
         <div><label for="ttsTipo">Síntesis de voz (TTS)</label><select id="ttsTipo"><option value="speechsynthesis" selected>Voces instaladas en el sistema</option><option value="http">Servidor local compatible con OpenAI</option></select></div>
       </div>
+      <div id="ttsSis"><label for="ttsVozSis">Voz del sistema <small>(la que lee las respuestas del asistente)</small></label>
+        <div class="fila" style="grid-template-columns:1fr auto"><select id="ttsVozSis"></select><button type="button" class="sec" id="ttsProbar">Probar voz</button></div>
+        <p id="ttsVozNota" class="small"></p></div>
       <div class="fila" id="sttHttp" hidden style="grid-template-columns:1fr 1fr"><div><label for="sttUrl">Dirección del STT</label><input id="sttUrl" value="http://localhost:8000/v1" spellcheck="false"></div><div><label for="sttModelo">Modelo del STT</label><input id="sttModelo" value="Systran/faster-whisper-small" spellcheck="false"></div></div>
       <div class="fila" id="ttsHttp" hidden><div><label for="ttsUrl">Dirección del TTS</label><input id="ttsUrl" value="http://localhost:8880/v1" spellcheck="false"></div><div><label for="ttsModelo">Modelo del TTS</label><input id="ttsModelo" value="kokoro" spellcheck="false"></div><div><label for="ttsVoz">Voz del TTS</label><input id="ttsVoz" value="ef_dora" spellcheck="false"></div></div>
     </div>
@@ -766,7 +769,7 @@ function valida(o){
   if(typeof o.voz==="string"&&VOCES.includes(o.voz)) r.voz=o.voz;
   if(typeof o.proveedor==="string"&&PROVEEDORES.includes(o.proveedor)) r.proveedor=o.proveedor;
   if(o.local&&typeof o.local==="object"){
-    const l={}; for(const k of ["url","modelo","stt","sttUrl","sttModelo","tts","ttsUrl","ttsModelo","ttsVoz"]) if(typeof o.local[k]==="string"&&o.local[k].length<=200) l[k]=o.local[k];
+    const l={}; for(const k of ["url","modelo","stt","sttUrl","sttModelo","tts","ttsUrl","ttsModelo","ttsVoz","vozSis"]) if(typeof o.local[k]==="string"&&o.local[k].length<=200) l[k]=o.local[k];
     r.local=l;
   }
   return r;
@@ -963,7 +966,20 @@ async function listModels(url,fetchImpl,tiempo){
 /* ───────── Configuración ───────── */
 const cfg={proveedor:"google",url:"http://localhost:11434",modelo:"qwen3.5:9b",think:false,turnos:12,pausaMs:1400,
   stt:"webspeech",sttUrl:"http://localhost:8000/v1",sttModelo:"Systran/faster-whisper-small",
-  tts:"speechsynthesis",ttsUrl:"http://localhost:8880/v1",ttsModelo:"kokoro",ttsVoz:"ef_dora"};
+  tts:"speechsynthesis",ttsUrl:"http://localhost:8880/v1",ttsModelo:"kokoro",ttsVoz:"ef_dora",vozSis:""};
+/* Voces del sistema en español. Las «en línea» (por ejemplo, las «Natural» de Edge o las de Google en Chrome) suenan mucho mejor que las
+   locales, pero envían el texto que dice el asistente al proveedor de la voz; por eso se distinguen y la elección es explícita. */
+function vocesSistema(W2){
+  const S=(W2||root).speechSynthesis; if(!S||!S.getVoices) return [];
+  return (S.getVoices()||[]).filter(v=>/^es([-_]|$)/i.test(v.lang||"")).map(v=>({name:v.name,lang:v.lang,local:!!v.localService,natural:/natural|neural/i.test(v.name)}))
+    .sort((a,b)=>(b.natural-a.natural)||(/^es[-_]ES$/i.test(b.lang)-/^es[-_]ES$/i.test(a.lang))||a.name.localeCompare(b.name));
+}
+/* Elige la voz: la indicada por nombre si existe; si no, la local en español de España; si no, cualquiera en español. */
+function elegirVoz(voces,nombre){
+  if(nombre){ const e=voces.find(v=>v.name===nombre); if(e) return e; }
+  const es=voces.filter(v=>/^es[-_]ES$/i.test(v.lang||""));
+  return es.find(v=>v.local)||es[0]||voces.find(v=>v.local)||voces[0]||null;
+}
 function configura(o){ Object.assign(cfg,o||{}); return cfg; }
 const activo=()=>cfg.proveedor==="ollama";
 
@@ -990,7 +1006,7 @@ function motor(o){
       const s=W.speechSynthesis; if(!s){ ok(); return; }
       const u=new W.SpeechSynthesisUtterance(texto); u.lang="es-ES";
       /* Se prefieren las voces instaladas en el equipo: las «online» envían el texto a un servicio en la nube. */
-      const v=(s.getVoices()||[]).filter(x=>/^es[-_]ES$/i.test(x.lang)); if(v.length) u.voice=v.find(x=>x.localService)||v[0];
+      const nat=s.getVoices()||[], el=elegirVoz(vocesSistema(W),cfg.vozSis); if(el){ u.voice=nat.find(x=>x.name===el.name)||null; if(el.lang) u.lang=el.lang; }
       u.onend=u.onerror=()=>ok(); s.speak(u);
     });
   }
@@ -1101,7 +1117,7 @@ function motor(o){
   return M;
 }
 
-root.Local={cfg,configura,activo,llamaTexto,motor,listModels,streamChat,chatJson,urlLocal,aJsonSchema,ThinkFilter,splitSentences,speakable,buildMessages,THINKING};
+root.Local={cfg,configura,activo,llamaTexto,motor,listModels,streamChat,chatJson,urlLocal,aJsonSchema,ThinkFilter,splitSentences,speakable,buildMessages,THINKING,vocesSistema,elegirVoz};
 })(typeof window!=="undefined"?window:globalThis);
 </script>
 <script>
@@ -1690,18 +1706,20 @@ function parar(msg,diag){
 }
 
 /* ───────── Proveedor local (Ollama): interfaz y entrevista ───────── */
-const LOCAL_CAMPOS=["prov","olUrl","olModelo","sttTipo","sttUrl","sttModelo","ttsTipo","ttsUrl","ttsModelo","ttsVoz"];
+const LOCAL_CAMPOS=["prov","olUrl","olModelo","sttTipo","sttUrl","sttModelo","ttsTipo","ttsUrl","ttsModelo","ttsVoz","ttsVozSis"];
 let MOT=null;
-function leeLocal(){ return {proveedor:$("prov").value==="ollama"?"ollama":"google",url:$("olUrl").value.trim(),modelo:$("olModelo").value.trim(),stt:$("sttTipo").value,sttUrl:$("sttUrl").value.trim(),sttModelo:$("sttModelo").value.trim(),tts:$("ttsTipo").value,ttsUrl:$("ttsUrl").value.trim(),ttsModelo:$("ttsModelo").value.trim(),ttsVoz:$("ttsVoz").value.trim()}; }
+function leeLocal(){ return {proveedor:$("prov").value==="ollama"?"ollama":"google",url:$("olUrl").value.trim(),modelo:$("olModelo").value.trim(),stt:$("sttTipo").value,sttUrl:$("sttUrl").value.trim(),sttModelo:$("sttModelo").value.trim(),tts:$("ttsTipo").value,ttsUrl:$("ttsUrl").value.trim(),ttsModelo:$("ttsModelo").value.trim(),ttsVoz:$("ttsVoz").value.trim(),vozSis:$("ttsVozSis").value}; }
 function aplicaProveedor(){
   Local.configura(leeLocal());
   const l=Local.activo(), c=Local.cfg;
-  $("ondasBox").hidden=l; $("cfgLocal").hidden=!l; $("sttHttp").hidden=!(l&&c.stt==="http"); $("ttsHttp").hidden=!(l&&c.tts==="http");
+  $("ondasBox").hidden=l; $("cfgLocal").hidden=!l; $("sttHttp").hidden=!(l&&c.stt==="http"); $("ttsHttp").hidden=!(l&&c.tts==="http"); $("ttsSis").hidden=!(l&&c.tts!=="http");
   for(const id of ["filaGemini","lblClave","clave","boxClaveInf","mTextoBox"]) $(id).hidden=l;
   let dest, nota;
   if(!l){ dest="en Google (Gemini)"; nota="El audio y el texto se envían a Google (Gemini Live). Necesita su clave de Google AI Studio."; }
   else if(c.stt==="http"){ dest="únicamente en este equipo (Ollama y los servidores de voz locales)"; nota="Todo se procesa en este equipo: ningún dato se envía a terceros. Requiere Ollama en marcha con OLLAMA_ORIGINS configurado y un servidor local de transcripción."; }
   else{ dest="en este equipo (Ollama), salvo el audio, que procesa el reconocimiento de voz del navegador (en Chrome, Google)"; nota="El modelo se ejecuta en este equipo. Con el reconocimiento de voz del navegador, el audio de la persona lo procesa su proveedor (en Chrome, Google); para que nada salga del equipo, elija un servidor de transcripción local."; }
+  const vz=l&&c.tts!=="http"?Local.elegirVoz(Local.vocesSistema(),c.vozSis):null;
+  if(vz&&!vz.local){ dest+=", salvo la voz «"+vz.name+"», que es en línea y recibe el texto que dice el asistente"; nota+=" La voz elegida es en línea: el texto de las respuestas del asistente se envía al proveedor de esa voz."; }
   $("consDest").textContent=dest; $("provNota").textContent=nota;
   $("asistDest").textContent=l?"Se usa el modelo de Ollama elegido y el texto no sale de este equipo.":"Se usa la clave del campo «Clave API de Gemini» y el texto se envía a Google.";
   $("infDest").textContent=l?"Al generarlo, la transcripción la procesa Ollama en este equipo.":"Al generarlo, la transcripción se envía a Google.";
@@ -1709,10 +1727,10 @@ function aplicaProveedor(){
   vista();
 }
 /* Proveedor y ajustes locales: se recuerdan entre visitas y pantallas (sin claves). */
-{ const a=GeminiLive.ajustes.lee(), l=a.local||{}, M={url:"olUrl",modelo:"olModelo",stt:"sttTipo",sttUrl:"sttUrl",sttModelo:"sttModelo",tts:"ttsTipo",ttsUrl:"ttsUrl",ttsModelo:"ttsModelo",ttsVoz:"ttsVoz"};
+{ const a=GeminiLive.ajustes.lee(), l=a.local||{}, M={url:"olUrl",modelo:"olModelo",stt:"sttTipo",sttUrl:"sttUrl",sttModelo:"sttModelo",tts:"ttsTipo",ttsUrl:"ttsUrl",ttsModelo:"ttsModelo",ttsVoz:"ttsVoz",vozSis:"ttsVozSis"};
   for(const [k,id] of Object.entries(M)){ const el=$(id); if(el&&l[k]!==undefined&&(el.tagName!=="SELECT"||[...el.options].some(o=>o.value===l[k]&&!o.disabled))) el.value=l[k]; }
   if(a.proveedor&&$("prov").value!==a.proveedor) $("prov").value=a.proveedor; }
-const guardaProveedor=()=>{ const c=leeLocal(); GeminiLive.ajustes.guarda({proveedor:c.proveedor,local:{url:c.url,modelo:c.modelo,stt:c.stt,sttUrl:c.sttUrl,sttModelo:c.sttModelo,tts:c.tts,ttsUrl:c.ttsUrl,ttsModelo:c.ttsModelo,ttsVoz:c.ttsVoz}}); };
+const guardaProveedor=()=>{ const c=leeLocal(); GeminiLive.ajustes.guarda({proveedor:c.proveedor,local:{url:c.url,modelo:c.modelo,stt:c.stt,sttUrl:c.sttUrl,sttModelo:c.sttModelo,tts:c.tts,ttsUrl:c.ttsUrl,ttsModelo:c.ttsModelo,ttsVoz:c.ttsVoz,vozSis:c.vozSis}}); };
 for(const id of LOCAL_CAMPOS) $(id).addEventListener("change",()=>{ aplicaProveedor(); guardaProveedor(); });
 /* Ayuda de Ollama: modal con instalación, modelo, permiso de origen y comprobación. */
 { const d=$("ayudaOllama"); if(d){
@@ -1745,6 +1763,15 @@ for(const id of LOCAL_CAMPOS) $(id).addEventListener("change",()=>{ aplicaProvee
   d.addEventListener("click",e=>{ if(e.target===d) d.close(); });
   d.addEventListener("close",()=>$("ayAbre").focus());
 }}
+function poblarVoces(){
+  const sel=$("ttsVozSis"), previa=sel.value||((GeminiLive.ajustes.lee().local||{}).vozSis||""), vs=Local.vocesSistema();
+  sel.textContent=""; sel.add(new Option("Automática (voz local en español)",""));
+  vs.forEach(v=>sel.add(new Option(v.name+" · "+v.lang+(v.natural?" · natural":"")+(v.local?" · local":" · en línea"),v.name)));
+  if([...sel.options].some(o=>o.value===previa)) sel.value=previa;
+  $("ttsVozNota").textContent=vs.some(v=>!v.local)?"Las voces «en línea» (por ejemplo, las «Natural» de Edge) suenan más humanas, pero envían el texto de las respuestas al proveedor de la voz. Las «locales» no envían nada.":(vs.length?"":"El navegador no ofrece voces en español.");
+}
+if(window.speechSynthesis){ poblarVoces(); speechSynthesis.addEventListener&&speechSynthesis.addEventListener("voiceschanged",()=>{ poblarVoces(); aplicaProveedor(); }); }
+$("ttsProbar").onclick=()=>{ try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance("Buenos días. Soy su entrevistador. ¿Empezamos cuando usted quiera?"); const el=Local.elegirVoz(Local.vocesSistema(),$("ttsVozSis").value); if(el){ u.voice=speechSynthesis.getVoices().find(x=>x.name===el.name)||null; u.lang=el.lang||"es-ES"; } else u.lang="es-ES"; speechSynthesis.speak(u); }catch(e){} };
 $("olBuscar").onclick=async()=>{
   const m=$("olMsg"); m.textContent="Consultando Ollama…";
   try{ Local.configura(leeLocal()); const ms=await Local.listModels(Local.cfg.url);
@@ -1752,7 +1779,7 @@ $("olBuscar").onclick=async()=>{
     m.textContent=ms.length?ms.length+" modelo(s) instalado(s). Elija uno en el campo «Modelo».":"Ollama no tiene modelos instalados. Instale uno con «ollama pull qwen3.5:9b».";
   }catch(e){ m.textContent=e.message; }
 };
-const SUFIJO_LOCAL="\nTus respuestas se leen en voz alta: frases breves, sin listas, sin markdown ni emojis. Hablas siempre en el idioma indicado.";
+const SUFIJO_LOCAL="\nTus respuestas se leen en voz alta: frases breves, sin listas, sin markdown ni emojis. Hablas siempre en el idioma indicado. Habla con naturalidad, como una persona en una conversación real: reacciona brevemente a lo que te dicen antes de preguntar, varía la forma de empezar las frases y evita fórmulas repetidas o un tono de formulario.";
 function empezarLocal(min){
   activo=true; t0=performance.now(); estado("En directo. Hable con normalidad.",true); $("fin").disabled=false; $("log").textContent="";
   reloj=setInterval(()=>$("reloj").textContent=mmss(Math.round((performance.now()-t0)/1000)),500);

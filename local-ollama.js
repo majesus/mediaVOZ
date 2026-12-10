@@ -174,7 +174,20 @@ async function listModels(url,fetchImpl,tiempo){
 /* ───────── Configuración ───────── */
 const cfg={proveedor:"google",url:"http://localhost:11434",modelo:"qwen3.5:9b",think:false,turnos:12,pausaMs:1400,
   stt:"webspeech",sttUrl:"http://localhost:8000/v1",sttModelo:"Systran/faster-whisper-small",
-  tts:"speechsynthesis",ttsUrl:"http://localhost:8880/v1",ttsModelo:"kokoro",ttsVoz:"ef_dora"};
+  tts:"speechsynthesis",ttsUrl:"http://localhost:8880/v1",ttsModelo:"kokoro",ttsVoz:"ef_dora",vozSis:""};
+/* Voces del sistema en español. Las «en línea» (por ejemplo, las «Natural» de Edge o las de Google en Chrome) suenan mucho mejor que las
+   locales, pero envían el texto que dice el asistente al proveedor de la voz; por eso se distinguen y la elección es explícita. */
+function vocesSistema(W2){
+  const S=(W2||root).speechSynthesis; if(!S||!S.getVoices) return [];
+  return (S.getVoices()||[]).filter(v=>/^es([-_]|$)/i.test(v.lang||"")).map(v=>({name:v.name,lang:v.lang,local:!!v.localService,natural:/natural|neural/i.test(v.name)}))
+    .sort((a,b)=>(b.natural-a.natural)||(/^es[-_]ES$/i.test(b.lang)-/^es[-_]ES$/i.test(a.lang))||a.name.localeCompare(b.name));
+}
+/* Elige la voz: la indicada por nombre si existe; si no, la local en español de España; si no, cualquiera en español. */
+function elegirVoz(voces,nombre){
+  if(nombre){ const e=voces.find(v=>v.name===nombre); if(e) return e; }
+  const es=voces.filter(v=>/^es[-_]ES$/i.test(v.lang||""));
+  return es.find(v=>v.local)||es[0]||voces.find(v=>v.local)||voces[0]||null;
+}
 function configura(o){ Object.assign(cfg,o||{}); return cfg; }
 const activo=()=>cfg.proveedor==="ollama";
 
@@ -201,7 +214,7 @@ function motor(o){
       const s=W.speechSynthesis; if(!s){ ok(); return; }
       const u=new W.SpeechSynthesisUtterance(texto); u.lang="es-ES";
       /* Se prefieren las voces instaladas en el equipo: las «online» envían el texto a un servicio en la nube. */
-      const v=(s.getVoices()||[]).filter(x=>/^es[-_]ES$/i.test(x.lang)); if(v.length) u.voice=v.find(x=>x.localService)||v[0];
+      const nat=s.getVoices()||[], el=elegirVoz(vocesSistema(W),cfg.vozSis); if(el){ u.voice=nat.find(x=>x.name===el.name)||null; if(el.lang) u.lang=el.lang; }
       u.onend=u.onerror=()=>ok(); s.speak(u);
     });
   }
@@ -312,5 +325,5 @@ function motor(o){
   return M;
 }
 
-root.Local={cfg,configura,activo,llamaTexto,motor,listModels,streamChat,chatJson,urlLocal,aJsonSchema,ThinkFilter,splitSentences,speakable,buildMessages,THINKING};
+root.Local={cfg,configura,activo,llamaTexto,motor,listModels,streamChat,chatJson,urlLocal,aJsonSchema,ThinkFilter,splitSentences,speakable,buildMessages,THINKING,vocesSistema,elegirVoz};
 })(typeof window!=="undefined"?window:globalThis);
