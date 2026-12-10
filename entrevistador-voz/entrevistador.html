@@ -338,7 +338,8 @@ async function llamaTexto(modelo,clave,prompt,schema,opc){
     if(!r||[429,500,503].includes(r.status)) throw Object.assign(new Error(e0||"Gemini no está disponible en este momento."),{status:r&&r.status,cuota:!!r&&r.status===429});
   }
   if(!r.ok) throw new Error(await errGoogle(r));
-  const espera=Math.max(2000,fin-Date.now()),j=await Promise.race([r.json(),new Promise((_,no)=>setTimeout(()=>no(tope("Gemini dejó de responder a mitad de la respuesta.")),espera))]),
+  const espera=Math.max(2000,fin-Date.now());let hLectura;
+  const j=await Promise.race([r.json(),new Promise((_,no)=>{hLectura=setTimeout(()=>no(tope("Gemini dejó de responder a mitad de la respuesta.")),espera)})]).finally(()=>clearTimeout(hLectura)),
     t=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts||[]).map(p=>p.text||"").join("");
   if(!t) throw new Error("Respuesta vacía del modelo.");
   return {datos:JSON.parse(t.replace(/^```json\s*|```\s*$/g,"")),modelo:usado};
