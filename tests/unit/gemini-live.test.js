@@ -59,3 +59,35 @@ test("política de cierre: sin permiso de reintento termina; tras 2 minutos esta
   assert.equal(r.reintentos, 1);
   assert.equal(G.politicaCierre({ code: 1008, reason: "API key not valid" }, { permiteReintento: true }).accion, "terminar");
 });
+
+/* ---------- Ajustes compartidos ---------- */
+function almacenFalso() { const d = new Map(); return { getItem: k => d.has(k) ? d.get(k) : null, setItem: (k, v) => d.set(k, String(v)), removeItem: k => d.delete(k) }; }
+
+test("ajustes: guardan y leen modelo, voz y proveedor; fusionan parciales", () => {
+  globalThis.localStorage = almacenFalso();
+  G.ajustes.guarda({ modelo: "gemini-4-live" });
+  G.ajustes.guarda({ voz: "Puck", proveedor: "ollama" });
+  assert.deepEqual(G.ajustes.lee(), { modelo: "gemini-4-live", voz: "Puck", proveedor: "ollama" });
+  G.ajustes.borra();
+  assert.deepEqual(G.ajustes.lee(), {});
+});
+
+test("ajustes: ignoran valores no válidos y nunca guardan claves", () => {
+  globalThis.localStorage = almacenFalso();
+  G.ajustes.guarda({ modelo: "<script>", voz: "Inventada", proveedor: "openai", clave: "AIzaSECRETA", key: "AIzaSECRETA", local: { url: "http://localhost:11434", clave: "x", modelo: "qwen3.5:9b" } });
+  const guardado = globalThis.localStorage.getItem(G.ajustes.CLAVE);
+  assert.ok(!guardado.includes("AIzaSECRETA"));
+  assert.ok(!guardado.includes('"clave"'));
+  assert.deepEqual(G.ajustes.lee(), { local: { url: "http://localhost:11434", modelo: "qwen3.5:9b" } });
+  globalThis.localStorage.setItem(G.ajustes.CLAVE, "no es json {");
+  assert.deepEqual(G.ajustes.lee(), {});
+});
+
+test("ajustes: sin almacenamiento disponible no fallan", () => {
+  delete globalThis.localStorage;
+  assert.deepEqual(G.ajustes.lee(), {});
+  assert.equal(G.ajustes.guarda({ modelo: "gemini-4-live" }), false);
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("bloqueado"); } });
+  assert.deepEqual(G.ajustes.lee(), {});
+  delete globalThis.localStorage;
+});
