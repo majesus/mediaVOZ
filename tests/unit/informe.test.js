@@ -50,12 +50,13 @@ test("construyeHtml escapa el contenido de la conversación", () => {
 });
 
 test("pideInforme marca como literales solo las citas presentes en lo dicho por la persona", async () => {
-  simula([ok({ resumen: "r", hallazgos: [], citas: ["Me parece caro", "Frase inventada"], valoraciones: [], alertas: [], seguimiento: "s" })]);
+  simula([ok({ resumen: "r", hallazgos: [], citas: ["me parece caro", "Frase inventada", "la verdad Otro tema", "Me parece caro"], valoraciones: [], alertas: [], seguimiento: "s" })]);
   const { informe } = await I.pideInforme({
     modelo: "gemini-3.8-flash", clave: "k",
-    turnos: [{ quien: "Persona", t: "00:01", texto: "Sinceramente me parece caro, la verdad" }, { quien: "IA", t: "00:05", texto: "Frase inventada" }]
+    turnos: [{ quien: "Persona", t: "00:01", texto: "Sinceramente me parece caro, la verdad" }, { quien: "IA", t: "00:05", texto: "Frase inventada" }, { quien:"Persona", t:"00:06", texto:"Otro tema" }]
   });
-  assert.deepEqual(informe.citas.map(c => c.lit), [true, false]);
+  assert.deepEqual(informe.citas.map(c => c.lit), [true, false, false, false]);
+  assert.equal(informe.citas[0].tiempo, "00:01");
 });
 
 test("llamaTexto: un 429 auxiliar no prueba otros modelos y registra la pausa", async () => {

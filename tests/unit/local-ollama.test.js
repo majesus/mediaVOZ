@@ -189,3 +189,47 @@ test("vocesSistema y elegirVoz: prefiere la local en es-ES, respeta la elegida y
   assert.equal(L.elegirVoz(lista, "no existe").name, "Microsoft Helena - Spanish (Spain)");
   assert.equal(L.elegirVoz([], ""), null);
 });
+
+test("una respuesta sin done no se da por completa ni se guarda como turno", async () => {
+  L.configura({ proveedor: "ollama", tts: "speechsynthesis", stt: "webspeech" });
+  const W=ventanaFalsa(), errores=[]; let turnos=0;
+  const m=L.motor({ventana:W,instrucciones:()=>"",fetchImpl:async()=>ndjson([chunk("Solo la primera parte.")]),
+    alError:(e,parcial)=>errores.push([e.message,parcial]),alTurno:()=>turnos++});
+  await m.inicia("Comience.");
+  assert.equal(turnos,0);
+  assert.deepEqual(m.historial(),[]);
+  assert.match(errores[0][0],/interrumpió la respuesta/);
+  assert.equal(errores[0][1],"Solo la primera parte.");
+  assert.equal(W.reconocedores.length,1);
+  m.detiene();
+});
+
+test("finalizar cancela la síntesis HTTP antes de que suene una respuesta tardía", async () => {
+  L.configura({proveedor:"ollama",tts:"http",ttsUrl:"http://localhost:9000",modelo:"prueba"});
+  let resuelve,signal; let empieza;
+  const enviada=new Promise(r=>empieza=r);
+  const W={AudioContext:class {constructor(){assert.fail("no debe reproducir audio de una sesión cerrada");}}};
+  const m=L.motor({ventana:W,instrucciones:()=>"",fetchImpl:async(u,i)=>{
+    if(!u.endsWith("/audio/speech")) return ndjson([chunk("Hola. "),fin]);
+    signal=i.signal; return new Promise(r=>{resuelve=r;empieza();});
+  }});
+  const turno=m.inicia("Comience."); await enviada; m.detiene();
+  assert.equal(signal.aborted,true);
+  resuelve(new Response(new Uint8Array([0])));
+  await turno;
+});
+
+test("finalizar detiene una fuente de síntesis HTTP que ya está reproduciéndose", async () => {
+  L.configura({proveedor:"ollama",tts:"http",ttsUrl:"http://localhost:9000",modelo:"prueba"});
+  let empieza,detenidas=0,cerrados=0;
+  const sonando=new Promise(r=>empieza=r);
+  const W={AudioContext:class{
+    async decodeAudioData(){return {};}
+    createBufferSource(){return {connect(){},start(){empieza();},stop(){detenidas++;}};}
+    async close(){cerrados++;}
+  }};
+  const m=L.motor({ventana:W,instrucciones:()=>"",fetchImpl:async(u)=>u.endsWith("/audio/speech")
+    ? new Response(new Uint8Array([0])) : ndjson([chunk("Hola. "),fin])});
+  const turno=m.inicia("Comience."); await sonando; m.detiene(); await turno;
+  assert.equal(detenidas,1); assert.equal(cerrados,1);
+});

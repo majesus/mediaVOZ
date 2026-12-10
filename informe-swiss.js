@@ -24,12 +24,21 @@ function secciones(r,ctx){
 }
 function meta(ctx){
   const f=ctx.fecha||new Date(),m=[["Fecha",fechaLarga(f)+", "+horaCorta(f)]];
-  if(ctx.duracion) m.push(["Duración",ctx.duracion]);
+  if(ctx.duracion) m.push(["Duración transcrita",ctx.duracion]);
+  if(ctx.parcial) m.push(["Alcance","Corte parcial: la entrevista seguía en curso al generar el informe"]);
+  if(ctx.orden?.length) m.push(["Orden asignado",ctx.orden.join(" → ")]);
   m.push(["Intervenciones",String((ctx.turnos||[]).length)]);
   if(ctx.modelo) m.push(["Modelo del informe",ctx.modelo]);
   return m;
 }
-const cita=c=>typeof c==="string"?{t:c,lit:true}:c;
+const cita=c=>typeof c==="string"?{t:c,lit:false}:c;
+function verificaCitas(citas,turnos,persona="Persona"){
+  const candidatos=turnos.filter(x=>x.quien===persona);
+  return (Array.isArray(citas)?citas:[]).filter(c=>typeof c==="string"&&c.trim()).map(c=>{
+    const t=c.trim(), original=candidatos.find(x=>String(x.texto).includes(t));
+    return {t,lit:!!original,...(original?{tiempo:original.t}:{})};
+  });
+}
 
 function construyeMd(r,ctx){
   const L=[],S=secciones(r,ctx),tit=ctx.titulo||"Conversación";
@@ -39,7 +48,7 @@ function construyeMd(r,ctx){
     L.push("## "+s.n+" · "+s.t,"");
     if(s.id==="resumen") L.push(r.resumen,"");
     if(s.id==="hallazgos"){ r.hallazgos.forEach(h=>L.push("- **"+h.tema+".** "+h.detalle)); L.push(""); }
-    if(s.id==="citas"){ r.citas.map(cita).forEach(c=>L.push("> «"+c.t+"»"+(c.lit?"":" *(no coincide literalmente con la transcripción; verifíquela)*"),"")); }
+    if(s.id==="citas"){ r.citas.map(cita).forEach(c=>L.push("> «"+c.t+"»"+(c.lit?(c.tiempo?" *(turno "+c.tiempo+")*":""):" *(no coincide literalmente con un turno de la transcripción; verifíquela)*"),"")); }
     if(s.id==="valoraciones"){ L.push("| Elemento | Valor | Motivo |","| --- | --- | --- |"); r.valoraciones.forEach(v=>L.push("| "+mdl(v.elemento)+" | "+mdl(v.valor)+" | "+mdl(v.motivo)+" |")); L.push(""); }
     if(s.id==="alertas"){
       (r.alertas||[]).forEach(a=>L.push("- "+a));
@@ -110,7 +119,7 @@ function construyeHtml(r,ctx){
     let b="";
     if(s.id==="resumen") b='<p class="lead">'+esc(r.resumen)+'</p>';
     if(s.id==="hallazgos") b='<ul class="flat">'+r.hallazgos.map(x=>'<li><b>'+esc(x.tema)+'.</b> '+esc(x.detalle)+'</li>').join('')+'</ul>';
-    if(s.id==="citas") b=r.citas.map(cita).map(c=>'<blockquote>«'+esc(c.t)+'»'+(c.lit?'':'<span class="nolit">No coincide literalmente con la transcripción; verifíquela</span>')+'</blockquote>').join('');
+    if(s.id==="citas") b=r.citas.map(cita).map(c=>'<blockquote>«'+esc(c.t)+'»'+(c.lit?(c.tiempo?' <small>Turno '+esc(c.tiempo)+'</small>':''):'<span class="nolit">No coincide literalmente con un turno de la transcripción; verifíquela</span>')+'</blockquote>').join('');
     if(s.id==="valoraciones") b='<div class="scroll"><table><thead><tr><th scope="col">Elemento</th><th scope="col">Valor</th><th scope="col">Motivo</th></tr></thead><tbody>'+r.valoraciones.map(v=>'<tr><td>'+esc(v.elemento)+'</td><td>'+esc(v.valor)+'</td><td>'+esc(v.motivo)+'</td></tr>').join('')+'</tbody></table></div>';
     if(s.id==="alertas") b='<ul class="flat al">'+(r.alertas||[]).map(a=>'<li>'+esc(a)+'</li>').join('')+(ctx.dudosas||[]).map(d=>'<li><span class="q40">['+esc(d.t)+'] '+esc(d.et)+'</span><br>«'+esc(d.r)+'»</li>').join('')+(ctx.faltas||[]).map(x=>'<li><span class="q40">Dato que echó en falta</span><br>«'+esc(x)+'»</li>').join('')+'</ul>';
     if(s.id==="seguimiento") b='<p>'+esc(r.seguimiento)+'</p>';
@@ -152,8 +161,9 @@ async function llamaTexto(modelo,clave,prompt,schema,opc){
     pensar=pensar===undefined?!!opc.pensar:pensar;
     const resta=fin-Date.now(); if(resta<1500) throw tope("Tiempo de espera agotado: Gemini no respondió en "+Math.round(total/1000)+" s.");
     const ms=Math.min(porPeticion,resta),ac=new AbortController(),h=setTimeout(()=>ac.abort(),ms);
-    try{return await fetch(GEN+"/"+encodeURIComponent(m)+":generateContent",{method:"POST",credentials:"omit",cache:"no-store",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:cuerpoDe(m,pensar)})}
-    catch(e){if(e&&e.name==="AbortError") throw tope("El modelo "+m+" no respondió en "+Math.round(ms/1000)+" s."); throw e}
+    const signal=opc.signal?AbortSignal.any([ac.signal,opc.signal]):ac.signal;
+    try{return await fetch(GEN+"/"+encodeURIComponent(m)+":generateContent",{method:"POST",credentials:"omit",cache:"no-store",signal,headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:cuerpoDe(m,pensar)})}
+    catch(e){if(opc.signal?.aborted) throw e; if(e&&e.name==="AbortError") throw tope("El modelo "+m+" no respondió en "+Math.round(ms/1000)+" s."); throw e}
     finally{clearTimeout(h)}
   };
   let usado=modelo,r=null,e0="";
@@ -201,10 +211,9 @@ async function pideInforme(o){
    "«alertas» recoge contradicciones, respuestas inverosímiles, bromas, temas ajenos o puntos que una persona debería revisar. «seguimiento» propone en una frase qué revisar o hacer después.\n\n"+
    (o.contexto?"CONTEXTO:\n"+o.contexto+"\n\n":"")+(o.extra?o.extra+"\n\n":"")+"TRANSCRIPCIÓN:\n"+trans;
   const {datos:r,modelo}=await llamaTexto(o.modelo,o.clave,prompt,SCHEMA,{porPeticion:60000,total:120000,pensar:true});
-  const pers=norm(o.turnos.filter(x=>x.quien===(o.quienPersona||"Persona")).map(x=>x.texto).join(" "));
-  r.citas=(r.citas||[]).map(c=>({t:c,lit:norm(c).length>0&&pers.includes(norm(c))}));
+  r.citas=verificaCitas(r.citas,o.turnos,o.quienPersona||"Persona");
   return {informe:r,modelo};
 }
 
-root.InformeSwiss={construyeMd,construyeHtml,descarga,pideInforme,llamaTexto,slug,norm,esc,AVISO};
+root.InformeSwiss={construyeMd,construyeHtml,descarga,pideInforme,llamaTexto,verificaCitas,slug,norm,esc,AVISO};
 })(typeof window!=="undefined"?window:globalThis);

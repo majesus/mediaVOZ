@@ -28,7 +28,7 @@ function contexto(){ const c=CASES[chosen], T=turnos();
 btn.onclick=()=>{ ultimo=null; $("repMd").disabled=$("repHtml").disabled=true; $("repPrev").hidden=true; $("repMsg").textContent=""; dlg.showModal(); };
 $("repGen").onclick=async()=>{
   const m=$("repMsg"), clave=($("key").value||"").trim();
-  m.className=""; if(!clave){ m.textContent="Falta la clave: ciérre este cuadro, introdúzcala en Configuración y vuelva a abrirlo."; return; }
+  m.className=""; if(!clave){ m.textContent="Introduzca de nuevo su clave en Configuración y vuelva a abrir este cuadro. Live Lab borra la clave de conversación al cerrar la sesión."; return; }
   $("repGen").disabled=true; m.textContent="Generando el informe…";
   try{
     const {texto,ctx}=contexto();
