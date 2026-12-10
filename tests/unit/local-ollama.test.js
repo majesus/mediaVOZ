@@ -95,8 +95,12 @@ test("chatJson pide formato estructurado, quita el razonamiento y valida el JSON
 
 test("listModels devuelve el catálogo o explica cómo resolver CORS", async () => {
   const lista = await L.listModels("http://localhost:11434", async () => Response.json({ models: [{ name: "qwen3.5:9b", size: 5 }, { nombre: "x" }] }));
-  assert.deepEqual(lista, [{ name: "qwen3.5:9b", size: 5 }]);
-  await assert.rejects(L.listModels("http://localhost:11434", async () => { throw new TypeError("Failed to fetch"); }), /OLLAMA_ORIGINS/);
+  assert.deepEqual(lista, [{ name: "qwen3.5:9b", size: 5, herramientas: false, razona: false }]);
+  /* Con el servidor escuchando pero bloqueado por CORS: la petición normal falla y la no-cors se resuelve. */
+  const bloqueado = async (u, i) => { if (i && i.mode === "no-cors") return new Response(""); throw new TypeError("Failed to fetch"); };
+  await assert.rejects(L.listModels("http://localhost:11435", bloqueado), m => /Ollama responde en http:\/\/localhost:11435/.test(m.message) && /OLLAMA_ORIGINS/.test(m.message));
+  /* Sin nada escuchando: se indica el puerto y no se culpa a CORS. */
+  await assert.rejects(L.listModels("http://localhost:11435", async () => { throw new TypeError("Failed to fetch"); }), m => /No hay respuesta en http:\/\/localhost:11435/.test(m.message) && /11434/.test(m.message) && !/OLLAMA_ORIGINS/.test(m.message));
   await assert.rejects(L.listModels("http://localhost:11434", async () => Response.json({ otra: 1 })), /no devolvió el catálogo/);
 });
 
@@ -158,4 +162,14 @@ test("motor: detener durante la respuesta cancela la petición y no escucha", as
   assert.equal(m.pensando, true);
   m.detiene(); await p;
   assert.equal(W.reconocedores.length, 0);
+});
+
+test("listModels descarta los modelos solo de incrustaciones y marca herramientas y razonamiento", async () => {
+  const lista = await L.listModels("http://localhost:11434", async () => Response.json({ models: [
+    { name: "bge-m3:latest", size: 1, capabilities: ["embedding"] },
+    { name: "qwen3:14b", size: 9, capabilities: ["completion", "tools", "thinking"] },
+    { name: "gemma3:12b", size: 8, capabilities: ["completion", "vision"] },
+    { name: "antiguo:1b", size: 2 }] }));
+  assert.deepEqual(lista.map(m => m.name), ["qwen3:14b", "gemma3:12b", "antiguo:1b"]);
+  assert.equal(lista[0].herramientas, true); assert.equal(lista[0].razona, true); assert.equal(lista[1].herramientas, false);
 });
