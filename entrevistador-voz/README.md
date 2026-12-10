@@ -5,7 +5,9 @@ Módulo independiente de Live Lab: una sola página (`entrevistador.html`) que s
 - **Configuración asistida:** describe el negocio y Gemini propone los campos (los datos que faltan se marcan `[COMPLETAR]`).
 - **Entrevista por voz** con protocolo editable; casos de partida y test de conceptos (yogur) con respuestas dudosas registradas.
 - **Informe automático** en **Markdown y HTML** (diseño suizo clásico, imprimible a PDF) con citas verificadas contra la transcripción, y **CSV** de la transcripción.
-- **Palabras clave en directo:** marcas de color con etiqueta de tema (PRE, CONF, CANT, PLAZ…) sobre lo que dice la persona; una petición por intervención con `gemini-2.5-flash-lite` por defecto, modelo seleccionable e interruptor.
-- **Modelos de texto:** `gemini-2.5-flash` por defecto; ante 503, 429 o 500 se prueban otros automáticamente.
+- **Palabras clave en directo:** marcas de color con etiqueta de tema (PRE, CONF, CANT, PLAZ…) sobre lo que dice la persona; una petición por intervención con `gemini-3.8-flash` por defecto, modelo seleccionable e interruptor; se pausan ante un límite de uso.
+- **Modelos de texto:** `gemini-3.8-flash` por defecto; ante 503 o 500 se prueban hasta dos alternativas. Ante un límite de uso (429) no se prueban otros modelos: se muestra el diagnóstico.
+- **Cuota y errores:** un cierre por cuota (1011) no se reintenta y se muestra con la respuesta completa del proveedor.
+- **Consentimiento:** hay que confirmar que la persona ha sido informada y consiente antes de iniciar; véase [../privacidad.html](../privacidad.html).
 
 `proyecto-yogures-v2e.json` y `instrucciones-yogures-v2e.txt` contienen el proyecto del test de conceptos; `INFORME_V2E.md` e `INFORME_V2F.md`, los cambios y las pruebas. Datos ficticios; uso docente. Verificado con Google simulado; sin probar con clave real, Firefox ni Safari.
