@@ -1,11 +1,90 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; img-src 'self' data: blob:; media-src blob: mediastream:; worker-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'"><title>Live Lab · IA en los negocios</title><link rel="stylesheet" href="piloto-empresas.css?v=20261127-1"></head>
-<body><header><div class="brand"><span class="logo">L<span>·</span></span><div><strong>LIVE LAB</strong><small>IA EN LOS NEGOCIOS</small></div></div><div class="headright"><span class="badge">DEMONSTRATION STUDIO</span><button id="settings" class="quiet">Configuración ⚙</button></div></header>
-<main><aside><div class="overline">PORTAFOLIO</div><h2>Experiencias</h2><p>Nueve experiencias de voz.</p><nav id="cases" aria-label="Proyectos"></nav><div class="footnote">Laboratorio docente · Datos ficticios · v2.15</div></aside>
-<section class="workspace"><div class="intro"><div id="category" class="overline"></div><h1 id="title"></h1><p id="description"></p><div id="tags"></div></div>
-<div class="grid"><section class="studio"><div class="studio-top"><span id="agent" class="agent"></span><span id="connection" class="status"><i></i> En espera</span></div><div class="visual"><div class="halo"></div><div id="wave" class="wave" aria-hidden="true"></div><p id="speaking" aria-live="polite">Listo para comenzar</p><span id="time">00:00</span></div><div class="controls"><button id="start" class="primary">▶ Iniciar experiencia</button><button id="pause" disabled>II Pausar</button><button id="stop" disabled>■ Finalizar</button></div><div id="manual" hidden><button id="talk" disabled>Iniciar dictado</button><button id="done" disabled>Terminar dictado</button></div><div class="camera" id="cameraBox" hidden><video id="video" autoplay muted playsinline></video><button id="camera">Activar cámara</button><small>Solo objetos de demostración. Las imágenes se envían a Gemini mientras esté activa.</small></div><p id="error" role="alert"></p></section>
-<section class="panel"><div class="panelhead"><div><div class="overline">CASO PRÁCTICO</div><h2 id="scenarioTitle"></h2></div><span class="number" id="number"></span></div><p id="scenario"></p><div class="divider"></div><h3>Prueba estas situaciones</h3><div id="examples"></div><div class="divider"></div><h3>Valor para el negocio</h3><div id="value"></div></section></div>
-<section class="transcript"><div class="panelhead"><div><div class="overline">REGISTRO EN DIRECTO</div><h2 id="transcriptTitle">Conversación</h2></div><div class="exportrow"><button id="export" disabled>↓ Descargar TXT</button><button id="reportBtn" disabled>✎ Informe (.md / .html)</button></div></div><div id="log" role="log" aria-live="polite"><p class="placeholder">Las intervenciones aparecerán aquí.</p></div><div id="partial"></div></section>
-<footer><a href="privacidad.html">Privacidad y protección de datos</a> · Demostración con IA · No introduzcas datos personales, clínicos ni financieros reales. El audio y las imágenes activadas se procesan en Google. La clave y las conversaciones no se guardan; solo las operaciones ficticias quedan en la base local del navegador.</footer></section></main>
-<dialog id="config"><form method="dialog"><div class="panelhead"><h2>Configuración</h2><button value="close" class="quiet">Cerrar ×</button></div></form><label>Clave personal de Gemini<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Introduce tu clave API"></label><small>Se usa en esta pestaña para solicitar tokens temporales. No se guarda en archivos.</small><label>Modelo de conversación<input id="model" value="gemini-2.5-flash-native-audio-preview-12-2025"></label><label>Voz<select id="voice"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Puck</option><option>Zephyr</option></select></label><label>Modo de transcripción<select id="mode"><option value="VERBATIM">Verbatim · literal</option><option value="SMART">Smart · texto editado</option></select></label><section class="protocol-field" aria-labelledby="protocolLabel"><div class="protocol-toolbar"><h3 id="protocolLabel">Protocolo del caso</h3><button id="editProtocol" type="button" class="quiet" aria-expanded="false" aria-controls="prompt">Editar texto</button></div><div id="protocolPreview" class="protocol-preview" tabindex="0" aria-label="Protocolo del caso formateado"></div><textarea id="prompt" rows="13" aria-labelledby="protocolLabel" hidden></textarea></section><button id="resetPrompt">Restaurar protocolo</button></dialog>
-<script src="piloto-casos.js?v=20261201-9"></script><script src="cuota.js?v=20261209-1"></script><script src="puerta.js?v=20261128-2"></script><script src="piloto-empresas.js?v=20261201-9"></script><script src="informe-swiss.js?v=20261201-1"></script><script src="informe-live.js?v=20261201-1"></script><script src="claves.js?v=20261201-1"></script><script src="claves-live.js?v=20261201-1"></script><script src="silencio.js?v=20261128-1"></script><script src="silencio-live.js?v=20261201-7"></script></body></html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>mediaVOZ · Entrevistas y asistentes de voz con IA</title>
+<meta name="description" content="Prototipo de entrevistas y asistentes de voz con la Gemini Live API: guion editable, palabras clave en directo e informe verificable contra la transcripción. Sin servidor y sin conservar datos.">
+<meta property="og:title" content="mediaVOZ · Entrevistas y asistentes de voz con IA"><meta property="og:description" content="Entrevistas por voz conducidas por IA, con informe trazable y privacidad por diseño.">
+<meta name="theme-color" content="#c91820">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23171717'/%3E%3Cpath d='M6 20v-8M11 24V8M16 18v-4M21 26V6M26 20v-8' stroke='%23c91820' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#171717;--mut:#5f5f5f;--line:#d6d6d6;--acc:#c91820;--panel:#f5f5f3;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0e0e;--ink:#f2f2f0;--mut:#a3a3a0;--line:#2e2e2e;--panel:#171717;--on:#0e0e0e}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.w{max-width:72rem;margin:0 auto;padding:0 4vw}
+header{border-bottom:1px solid var(--ink)}header .w{display:flex;justify-content:space-between;align-items:center;height:72px;gap:1rem}
+.brand{font-size:22px;font-weight:750;letter-spacing:-.05em;text-decoration:none}.brand i{color:var(--acc);font-style:normal}
+nav{display:flex;gap:1.6rem;font-size:14px}nav a{text-decoration:none;color:var(--mut)}nav a:hover{color:var(--acc)}
+.over{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+.hero{padding:88px 0 72px}.hero h1{font-size:clamp(38px,7vw,84px);line-height:1;letter-spacing:-.06em;margin:.25em 0 .35em;max-width:16ch;font-weight:750}
+.hero p.lead{font-size:clamp(18px,2vw,22px);color:var(--mut);max-width:42rem;margin:0 0 2rem}
+.cta{display:flex;gap:12px;flex-wrap:wrap}.btn{display:inline-block;padding:14px 22px;border:1px solid var(--ink);font-weight:700;text-decoration:none;font-size:15px}
+.btn.p{background:var(--ink);color:var(--on)}.btn:hover{border-color:var(--acc);color:var(--acc)}.btn.p:hover{background:var(--acc);color:#fff}
+.wave{display:flex;gap:5px;align-items:center;height:64px;margin:56px 0 0}.wave b{width:5px;background:var(--ink);border-radius:2px;animation:o 1.6s ease-in-out infinite}
+.wave b:nth-child(3n){background:var(--acc)}
+@keyframes o{0%,100%{height:8px}50%{height:var(--h)}}
+@media(prefers-reduced-motion:reduce){.wave b{animation:none;height:var(--h)}html{scroll-behavior:auto}}
+section.s{padding:72px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(28px,4vw,44px);letter-spacing:-.05em;line-height:1.05;margin:.3em 0 .6em;max-width:20ch}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:0;border-top:1px solid var(--ink)}
+.c{padding:22px 24px 28px 0;border-bottom:1px solid var(--line)}.c .n{font-size:12px;color:var(--acc);font-weight:700;letter-spacing:.08em}
+.c h3{margin:.4em 0 .3em;font-size:19px;letter-spacing:-.03em}.c p{margin:0;color:var(--mut);font-size:15px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:48px}
+.panel{background:var(--panel);padding:28px;border-left:3px solid var(--acc)}.panel h3{margin:0 0 .4em}.panel p,.panel li{color:var(--mut);font-size:15px}
+ul.l{padding-left:1.1rem;margin:.5em 0}ul.l li{margin:.35em 0}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;border-top:1px solid var(--line);padding:12px 12px 12px 0;vertical-align:top}th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+td:first-child{font-weight:700;white-space:nowrap}
+@media(max-width:640px){nav a:not(:last-child){display:none}td:first-child{white-space:normal}.hero{padding:56px 0 48px}.wave{overflow:hidden}}
+footer{border-top:1px solid var(--ink);padding:32px 0 56px;font-size:13px;color:var(--mut)}footer .w{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+</style></head><body>
+<header><div class="w"><a class="brand" href="#">media<i>VOZ</i></a><nav aria-label="Principal"><a href="#producto">Producto</a><a href="#diferencial">Diferencial</a><a href="#estado">Estado</a><a href="#ruta">Hoja de ruta</a><a href="privacidad.html">Privacidad</a></nav></div></header>
+<main>
+<section class="hero"><div class="w">
+<div class="over">Prototipo · Seminario IA en los negocios · Universidad de Sevilla</div>
+<h1>Entrevistas por voz con IA, con informe verificable.</h1>
+<p class="lead">mediaVOZ conduce conversaciones habladas con el modelo Gemini Live, marca en directo lo que importa y entrega un informe cuyas citas se comprueban contra la transcripción. Funciona en el navegador, sin servidor y sin conservar datos.</p>
+<div class="cta"><a class="btn p" href="entrevistador-voz/entrevistador.html">Probar el entrevistador de voz</a><a class="btn" href="piloto-empresas.html">Abrir Live Lab (9 casos)</a></div>
+<div class="wave" aria-hidden="true"><b style="--h:14px;animation-delay:-0.00s"></b><b style="--h:37px;animation-delay:-0.11s"></b><b style="--h:52px;animation-delay:-0.22s"></b><b style="--h:54px;animation-delay:-0.33s"></b><b style="--h:42px;animation-delay:-0.44s"></b><b style="--h:25px;animation-delay:-0.55s"></b><b style="--h:17px;animation-delay:-0.66s"></b><b style="--h:25px;animation-delay:-0.77s"></b><b style="--h:23px;animation-delay:-0.88s"></b><b style="--h:15px;animation-delay:-0.99s"></b><b style="--h:18px;animation-delay:-1.10s"></b><b style="--h:17px;animation-delay:-1.21s"></b><b style="--h:20px;animation-delay:-1.32s"></b><b style="--h:34px;animation-delay:-1.43s"></b><b style="--h:46px;animation-delay:-1.54s"></b><b style="--h:49px;animation-delay:-1.65s"></b><b style="--h:38px;animation-delay:-1.76s"></b><b style="--h:17px;animation-delay:-1.87s"></b><b style="--h:34px;animation-delay:-1.98s"></b><b style="--h:53px;animation-delay:-2.09s"></b><b style="--h:58px;animation-delay:-2.20s"></b><b style="--h:49px;animation-delay:-2.31s"></b><b style="--h:31px;animation-delay:-2.42s"></b><b style="--h:16px;animation-delay:-2.53s"></b><b style="--h:30px;animation-delay:-2.64s"></b><b style="--h:33px;animation-delay:-2.75s"></b><b style="--h:27px;animation-delay:-2.86s"></b><b style="--h:18px;animation-delay:-2.97s"></b><b style="--h:14px;animation-delay:-3.08s"></b><b style="--h:16px;animation-delay:-3.19s"></b><b style="--h:26px;animation-delay:-3.30s"></b><b style="--h:37px;animation-delay:-3.41s"></b><b style="--h:43px;animation-delay:-3.52s"></b><b style="--h:37px;animation-delay:-3.63s"></b><b style="--h:20px;animation-delay:-3.74s"></b><b style="--h:30px;animation-delay:-3.85s"></b><b style="--h:50px;animation-delay:-3.96s"></b><b style="--h:59px;animation-delay:-4.07s"></b><b style="--h:54px;animation-delay:-4.18s"></b><b style="--h:36px;animation-delay:-4.29s"></b><b style="--h:14px;animation-delay:-4.40s"></b><b style="--h:32px;animation-delay:-4.51s"></b><b style="--h:40px;animation-delay:-4.62s"></b><b style="--h:37px;animation-delay:-4.73s"></b><b style="--h:27px;animation-delay:-4.84s"></b><b style="--h:17px;animation-delay:-4.95s"></b><b style="--h:14px;animation-delay:-5.06s"></b><b style="--h:18px;animation-delay:-5.17s"></b><b style="--h:27px;animation-delay:-5.28s"></b><b style="--h:34px;animation-delay:-5.39s"></b><b style="--h:33px;animation-delay:-5.50s"></b><b style="--h:21px;animation-delay:-5.61s"></b><b style="--h:26px;animation-delay:-5.72s"></b><b style="--h:46px;animation-delay:-5.83s"></b><b style="--h:58px;animation-delay:-5.94s"></b><b style="--h:56px;animation-delay:-6.05s"></b></div>
+</div></section>
+
+<section class="s" id="producto"><div class="w">
+<div class="over">Producto</div><h2>Dos herramientas, una misma base</h2>
+<div class="two">
+<div class="panel"><h3>Entrevistador de voz</h3><p>Para investigación cualitativa, estudios de mercado y test de conceptos.</p><ul class="l"><li>Configuración asistida: se describe el negocio y la IA propone protocolo, preguntas y cierre.</li><li>Entrevista oral con protocolo editable, control de silencios y filtro de ruido.</li><li>Informe en Markdown y HTML, CSV de la transcripción y señalización de respuestas dudosas.</li></ul></div>
+<div class="panel"><h3>Live Lab</h3><p>Nueve experiencias para demostrar asistentes de voz por sector.</p><ul class="l"><li>Comercio, gaming, logística, salud, finanzas, educación, traducción, transcripción e información actual.</li><li>Datos ficticios y herramientas con acceso blindado (lista blanca, sin dobles reservas).</li><li>Palabras clave en directo e informe de cada conversación.</li></ul></div>
+</div></div></section>
+
+<section class="s" id="diferencial"><div class="w">
+<div class="over">Diferencial</div><h2>Fiable, trazable y privado por diseño</h2>
+<div class="g3">
+<div class="c"><span class="n">01</span><h3>Citas comprobadas</h3><p>Cada cita del informe se contrasta con la transcripción; las que no coinciden se marcan para revisión humana.</p></div>
+<div class="c"><span class="n">02</span><h3>Palabras clave en directo</h3><p>Etiquetas por tema (precio, confianza, plazo, objeción…) sobre lo que dice la persona, para que quien investiga sepa dónde profundizar.</p></div>
+<div class="c"><span class="n">03</span><h3>Sin servidor ni datos retenidos</h3><p>Nada se guarda en un servidor propio. La clave API vive solo en la memoria de la pestaña y la conexión usa tokens efímeros.</p></div>
+<div class="c"><span class="n">04</span><h3>Gestión de cuota</h3><p>Ante un límite de uso no se reintenta en bucle: se explica la causa, con la respuesta íntegra del proveedor.</p></div>
+<div class="c"><span class="n">05</span><h3>Consentimiento y RGPD</h3><p>Confirmación de consentimiento previa a cada entrevista y documentación de responsabilidades y conservación.</p></div>
+<div class="c"><span class="n">06</span><h3>Sin dependencias</h3><p>HTML y JavaScript puros, políticas de seguridad restrictivas y despliegue en cualquier alojamiento estático.</p></div>
+</div></div></section>
+
+<section class="s" id="estado"><div class="w">
+<div class="over">Estado del prototipo</div><h2>Qué está validado y qué falta</h2>
+<table><tr><th>Área</th><th>Estado</th></tr>
+<tr><td>Flujo de entrevista y informe</td><td>Funcional. Verificado con pruebas automatizadas contra un servicio de Google simulado.</td></tr>
+<tr><td>Gestión de cuota y errores</td><td>Implementada y probada con cierres simulados; pendiente de contrastar con cuotas reales.</td></tr>
+<tr><td>Navegadores</td><td>Probado en Chrome. Pendiente en Firefox y Safari.</td></tr>
+<tr><td>Evidencia con usuarios</td><td>Pendiente: pilotos con entrevistados reales y comparación con entrevistas humanas.</td></tr>
+<tr><td>Despliegue institucional</td><td>Pendiente: emisión de tokens desde un servidor propio, sin claves en el cliente.</td></tr></table>
+</div></section>
+
+<section class="s" id="ruta"><div class="w">
+<div class="over">Hoja de ruta</div><h2>De prototipo a servicio</h2>
+<div class="g3">
+<div class="c"><span class="n">FASE 1</span><h3>Validación</h3><p>Pilotos con entrevistados reales, métricas de calidad del informe y de acuerdo con codificación humana.</p></div>
+<div class="c"><span class="n">FASE 2</span><h3>Servicio gestionado</h3><p>Servidor de tokens, cuentas, almacenamiento cifrado opcional y registro de consentimientos.</p></div>
+<div class="c"><span class="n">FASE 3</span><h3>Escala</h3><p>Multiidioma, panel de análisis agregado entre entrevistas y exportación a herramientas de análisis cualitativo.</p></div>
+</div></div></section>
+</main>
+<footer><div class="w"><span>mediaVOZ · Material docente · Datos y empresas ficticios en las demostraciones</span><span><a href="privacidad.html">Privacidad</a> · <a href="https://github.com/majesus/mediaVOZ/blob/main/SECURITY.md">Seguridad</a> · <a href="https://github.com/majesus/mediaVOZ">Código</a></span></div></footer>
+
+</body></html>

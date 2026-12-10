@@ -88,3 +88,4 @@ body.busy #settings{pointer-events:none;opacity:.4}
 .web-sources a:hover{text-decoration:underline}
 .db-note{font-size:11px;color:var(--muted);margin:0 0 6px}
 .db-tools{display:flex;gap:14px;align-items:center;margin-top:9px}.db-tools button{padding:7px 11px;font-size:12px}
+a.badge{text-decoration:none}a.badge:hover{color:var(--accent)}
