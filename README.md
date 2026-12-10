@@ -2,7 +2,7 @@
 
 # mediaVOZ · Live Lab
 
-**Entrevistas y asistentes de voz con IA, con informe verificable contra la transcripción. Se ejecuta en el navegador, sin servidor, con tu propia clave de Google AI Studio.**
+**Entrevistas y asistentes conversacionales por voz con inteligencia artificial, con un informe contrastable con la transcripción. Se ejecuta en el navegador, sin servidor propio, con la clave personal de Google AI Studio de cada usuario.**
 
 [Presentación del producto](index.html) · [Entrevistador de voz](entrevistador-voz/entrevistador.html) · [Live Lab](piloto-empresas.html) · [Privacidad y RGPD](privacidad.html) · [Seguridad](SECURITY.md)
 
@@ -17,16 +17,16 @@ Seminario *Inteligencia artificial en los negocios* · Universidad de Sevilla
 
 ---
 
-## Tranquilidad ante todo
+## Garantías de privacidad y seguridad
 
-> **Live Lab es un simulador docente.** No tiene servidor propio y **no guarda tu clave API, ni tus conversaciones, ni transcripciones, ni entrevistas**.
+> **Live Lab es un simulador con fines docentes.** No dispone de servidor propio y **no almacena la clave API, las conversaciones, las transcripciones ni las entrevistas**.
 >
-> - Tu clave vive solo en la memoria de la pestaña mientras la usas y se borra al finalizar la sesión. No se escribe en ningún archivo, cookie ni almacenamiento del navegador.
-> - La conversación solo existe en la pestaña abierta. Si cierras o recargas, desaparece. Solo se conserva si tú pulsas **Descargar TXT**.
-> - Lo único que se guarda, en tu propio navegador, son las **operaciones ficticias** de las demos (una reserva de auriculares inventados, una cita en una clínica inventada…), para que puedas verlas en una tabla y exportarlas a CSV. Se borran con **Vaciar base**.
-> - Todas las empresas, productos, pedidos y agendas son **inventados**.
+> - La clave permanece únicamente en la memoria de la pestaña mientras se utiliza y se elimina al finalizar la sesión. No se escribe en ningún archivo, *cookie* ni almacenamiento del navegador.
+> - La conversación existe solo en la pestaña abierta: si se cierra o se recarga, desaparece. Solo se conserva si la persona usuaria pulsa **Descargar TXT**.
+> - Lo único que se guarda, en el propio navegador, son las **operaciones ficticias** de las demostraciones (por ejemplo, la reserva de unos auriculares inventados o una cita en una clínica imaginaria), con el fin de mostrarlas en una tabla y exportarlas a CSV. Se eliminan con **Vaciar base**.
+> - Todas las empresas, productos, pedidos y agendas son **ficticios**.
 
-Lo que sí debes saber: tu voz (y la imagen de la cámara, si la activas) se envía a Google para que el modelo la procese. Lee el apartado [Precauciones](#precauciones).
+Conviene tener presente que la voz (y la imagen de la cámara, si se activa) se transmite a Google para que el modelo la procese. El apartado [Precauciones](#precauciones) detalla las implicaciones.
 
 ---
 
@@ -48,75 +48,75 @@ Lo que sí debes saber: tu voz (y la imagen de la cámara, si la activas) se env
 
 ## Novedades
 
-- **Informe de la conversación en `.md` y `.html`** (diseño suizo clásico: IBM Plex Sans, un solo acento rojo, modo oscuro automático, imprimible a PDF). En Live Lab, el botón **Informe (.md / .html)** junto a *Descargar TXT* abre un cuadro para elegir el modelo de texto y generarlo; incluye resumen, hallazgos, citas comprobadas contra la transcripción, datos y decisiones, alertas, seguimiento y la transcripción como anexo.
-- **Palabras clave en directo.** Mientras habla la persona, se marcan con color las expresiones relacionadas con el motivo de la experiencia (PRE precio, CONF confianza, CANT cantidad, PLAZ plazo…). Una petición de texto por intervención terminada, con `gemini-2.5-flash-lite` por defecto (desplegable para cambiarlo) y con un interruptor para desactivarlas.
-- **Proveedor local (Ollama).** En **Configuración → Proveedor** del entrevistador puede elegir *Ollama*: el modelo de texto, el informe y las palabras clave se ejecutan en su equipo, sin clave ni cuota de Google. La voz la aportan el reconocimiento y la síntesis del navegador, o servidores locales compatibles con OpenAI (`/audio/transcriptions` y `/audio/speech`). Es una entrevista por turnos, sin interrupción. Requiere `OLLAMA_ORIGINS` con el origen de la página (por ejemplo `http://localhost:8000`) y solo admite direcciones `localhost` y `127.0.0.1`. Con el reconocimiento de voz de Chrome el audio lo procesa Google: para un modo íntegramente local use un servidor STT local. **GPT-Live de OpenAI** no se ofrece todavía: su documentación exige que un servidor propio cree las sesiones y no admite la clave en el navegador.
-- **Gestión de cuota.** Un cierre por cuota (código 1011 «You exceeded your current quota» o HTTP 429) no se reintenta: se muestra la causa, el modelo, la hora y la respuesta íntegra de Google, con enlace al uso en AI Studio. Los cierres transitorios se reintentan hasta tres veces con espera progresiva. Las palabras clave en directo se pausan tras un 429 sin interrumpir la conversación.
-- **Privacidad.** El entrevistador exige confirmar el consentimiento informado antes de iniciar; véase [privacidad.html](privacidad.html). Las páginas aplican una política de seguridad de contenidos restrictiva.
-- **Modelos.** Ambas pantallas arrancan con `gemini-2.5-flash-native-audio-preview-12-2025`, el de menor coste entre los que Google tarifa (mismo precio de audio que `gemini-3.1-flash-live-preview` y menor en texto), mientras se prueba el prototipo; la elección de la persona se recuerda entre pantallas. Con Ollama, un botón abre una ayuda emergente con la instalación paso a paso por sistema operativo. Los modelos de texto auxiliares: los modelos de texto auxiliares prueban como máximo dos alternativas ante 503 o 500.
-- **Entrevistador de voz** (`entrevistador-voz/`): módulo independiente con configuración asistida, protocolo con criterio, informe en `.md` y `.html`, CSV y palabras clave.
+- **Informe de la conversación en `.md` y `.html`**, con diseño suizo clásico (tipografía IBM Plex Sans, un único acento rojo, modo oscuro automático e impresión a PDF). En Live Lab, el botón **Informe (.md / .html)**, situado junto a *Descargar TXT*, abre un cuadro para elegir el modelo de texto y generarlo. El informe incluye resumen, hallazgos, citas contrastadas con la transcripción, datos y decisiones, alertas, líneas de seguimiento y la transcripción íntegra como anexo.
+- **Palabras clave en directo.** Durante la intervención de la persona se resaltan con color las expresiones vinculadas al motivo de la experiencia (PRE precio, CONF confianza, CANT cantidad, PLAZ plazo, entre otras). Se realiza una petición de texto por intervención finalizada, con `gemini-2.5-flash-lite` como modelo inicial, modificable en un desplegable y desactivable mediante un interruptor.
+- **Proveedor local (Ollama).** En **Configuración → Proveedor** del entrevistador es posible seleccionar *Ollama*: el modelo de texto, el informe y las palabras clave se ejecutan en el propio equipo, sin clave ni cuota de Google. La voz la aportan el reconocimiento y la síntesis del navegador, o servidores locales compatibles con OpenAI (`/audio/transcriptions` y `/audio/speech`). La entrevista se desarrolla por turnos, sin posibilidad de interrupción. Requiere `OLLAMA_ORIGINS` con el origen de la página (por ejemplo `http://localhost:8000`) y solo admite direcciones `localhost` y `127.0.0.1`. Con el reconocimiento de voz de Chrome, el audio lo procesa Google; para un funcionamiento íntegramente local debe emplearse un servidor de transcripción local. **GPT-Live de OpenAI** aún no se ofrece, porque su documentación exige que un servidor propio cree las sesiones y no admite la clave en el navegador. Un botón de ayuda abre una ventana emergente con la instalación de Ollama paso a paso para cada sistema operativo.
+- **Gestión de cuota.** Un cierre por cuota (código 1011 «You exceeded your current quota» o HTTP 429) no se reintenta: se informa de la causa, el modelo, la hora y la respuesta íntegra de Google, con un enlace al consumo en AI Studio. Los cierres transitorios se reintentan hasta tres veces con espera progresiva. Tras un 429, las palabras clave en directo se suspenden sin interrumpir la conversación.
+- **Privacidad.** El entrevistador exige confirmar el consentimiento informado antes de comenzar (véase [privacidad.html](privacidad.html)). Las páginas aplican una política de seguridad de contenidos restrictiva.
+- **Modelos.** Durante la fase de prueba del prototipo, ambas pantallas utilizan como modelo conversacional inicial `gemini-2.5-flash-native-audio-preview-12-2025`, el de menor coste entre los tarifados por Google (igual precio de audio que `gemini-3.1-flash-live-preview` y menor precio en texto). La elección de la persona se conserva entre pantallas. Los modelos de texto auxiliares ensayan como máximo dos alternativas ante errores 503 o 500.
+- **Entrevistador de voz** (`entrevistador-voz/`): módulo independiente con configuración asistida, protocolo de entrevista con criterios explícitos, informe en `.md` y `.html`, exportación a CSV y palabras clave.
 
 ---
 
-## Puesta en marcha en tres minutos
+## Puesta en marcha
 
-### 1 · Consigue tu clave gratuita de Google AI Studio
+### 1 · Obtención de la clave gratuita de Google AI Studio
 
-1. Entra en **[aistudio.google.com](https://aistudio.google.com)** con tu cuenta de Google (mayor de 18 años y país admitido).
-2. Acepta las condiciones de uso.
-3. Abre **Get API key** → **Create API key**. Si te lo pide, crea un proyecto nuevo de Google Cloud: no hace falta tarjeta.
-4. Copia la clave. Empieza por `AIza…`.
+1. Acceda a **[aistudio.google.com](https://aistudio.google.com)** con una cuenta de Google (persona mayor de 18 años y país admitido).
+2. Acepte las condiciones de uso.
+3. Abra **Get API key** y pulse **Create API key**. Si se solicita, cree un proyecto nuevo de Google Cloud; no se requiere tarjeta.
+4. Copie la clave, que comienza por `AIza…`.
 
-Mientras el proyecto **no tenga facturación activada**, trabajas en el **nivel gratuito (free tier)**: no se te puede cobrar nada. A cambio, hay límites de uso por minuto y por día que varían según el modelo; consúltalos en AI Studio, en el apartado de límites de uso. Si una sesión falla por cuota, espera un minuto o cambia de modelo.
+Mientras el proyecto **no tenga la facturación activada**, el uso se enmarca en el **nivel gratuito (*free tier*)** y no puede generar cargos. Como contrapartida, existen límites de uso por minuto y por día que varían según el modelo y pueden consultarse en AI Studio, en el apartado de límites de uso. Si una sesión falla por cuota, se recomienda esperar un minuto o cambiar de modelo.
 
-### 2 · Descarga la aplicación
+### 2 · Descarga de la aplicación
 
 ```bash
 git clone https://github.com/majesus/mediaVOZ.git
 ```
 
-O bien **Code → Download ZIP** y descomprímelo. Mantén todos los archivos de la carpeta raíz (`.html`, `.css` y `.js`) juntos.
+Como alternativa, puede emplearse **Code → Download ZIP** y descomprimir el archivo. Todos los ficheros de la carpeta raíz (`.html`, `.css` y `.js`) deben permanecer juntos.
 
-### 3 · Ábrela
+### 3 · Apertura
 
-Abre `piloto-empresas.html` en **Chrome** o **Edge**. Si el navegador no deja usar el micrófono desde un archivo local, sirve la carpeta así:
+Abra `piloto-empresas.html` en **Chrome** o **Edge**. Si el navegador no permite usar el micrófono desde un archivo local, sirva la carpeta con el siguiente comando:
 
 ```bash
 cd mediaVOZ
 python -m http.server 8000
 ```
 
-y entra en **http://localhost:8000/piloto-empresas.html**.
+y acceda a **http://localhost:8000/piloto-empresas.html**.
 
-### Alternativa: usarla directamente en la web
+### Alternativa: uso directo en la web
 
-Si el repositorio tiene activado **GitHub Pages** (Settings → Pages → *Deploy from a branch* → `main` / raíz), la presentación está en **https://majesus.github.io/mediaVOZ/**, Live Lab en `/piloto-empresas.html` y el entrevistador en `/entrevistador-voz/entrevistador.html`; no hay que descargar nada. Funciona por HTTPS, de modo que el micrófono no da problemas. Cada persona pega su propia clave en Configuración; la web no incluye ninguna.
+Si el repositorio tiene activado **GitHub Pages** (Settings → Pages → *Deploy from a branch* → `main` / raíz), la presentación se encuentra en **https://majesus.github.io/mediaVOZ/**, Live Lab en `/piloto-empresas.html` y el entrevistador en `/entrevistador-voz/entrevistador.html`, sin necesidad de descargar nada. El servicio funciona mediante HTTPS, por lo que el acceso al micrófono no presenta restricciones. Cada persona introduce su propia clave en Configuración; la web no incluye ninguna.
 
-### 4 · Configura y habla
+### 4 · Configuración y uso
 
-**Configuración ⚙** → pega tu clave → elige un caso → **Iniciar experiencia** → concede el micrófono. Cada panel propone frases para probar.
+Abra **Configuración ⚙**, introduzca la clave, elija un caso, pulse **Iniciar experiencia** y conceda el permiso de micrófono. Cada panel propone frases de ejemplo para la prueba.
 
 ---
 
 ## Precauciones
 
-**Con tu clave**
+**Gestión de la clave**
 
-- Trátala como una contraseña: no la compartas, no la pegues en chats, foros ni capturas de pantalla, y **nunca la subas a GitHub**.
-- No la escribas dentro de los archivos de la aplicación: no hace falta.
-- En Google Cloud puedes **restringirla** para que solo funcione con la *Generative Language API*.
-- Si sospechas que se ha filtrado, **elimínala** en AI Studio y crea otra. Al terminar el curso, puedes borrarla.
-- No actives la facturación si solo quieres practicar.
+- Debe tratarse como una contraseña: no se comparte, no se pega en chats, foros ni capturas de pantalla y **nunca se sube a GitHub**.
+- No debe escribirse dentro de los archivos de la aplicación, pues no es necesario.
+- En Google Cloud es posible **restringirla** para que solo funcione con la *Generative Language API*.
+- Ante la sospecha de filtración, debe **eliminarse** en AI Studio y crearse otra. Al concluir el curso, puede borrarse.
+- No conviene activar la facturación si solo se pretende practicar.
 
-**Con lo que dices**
+**Contenido de las conversaciones**
 
-- En el nivel gratuito, Google puede usar el contenido que envías para mejorar sus productos, y puede ser revisado por personas. Por eso: **no digas datos personales, clínicos, financieros ni confidenciales**. Usa los datos inventados de cada caso.
-- La cámara de Vision Desk solo envía imágenes mientras está activada: enseña una etiqueta o un objeto de prueba, nunca personas ni documentos reales.
+- En el nivel gratuito, Google puede emplear el contenido enviado para mejorar sus productos, y este puede ser revisado por personas. Por ello, **no deben comunicarse datos personales, clínicos, financieros ni confidenciales**; han de utilizarse los datos ficticios de cada caso.
+- La cámara de Vision Desk solo envía imágenes mientras está activada y debe mostrar únicamente una etiqueta u objeto de prueba, nunca personas ni documentos reales.
 - La búsqueda web puede consumir cuota adicional.
 
-**Con los resultados**
+**Interpretación de los resultados**
 
-- Las respuestas pueden equivocarse. Nada de lo que ocurre aquí es una compra, cita, diagnóstico ni recomendación financiera real.
+- Las respuestas del modelo pueden ser erróneas. Ninguna operación realizada en la aplicación constituye una compra, una cita, un diagnóstico ni una recomendación financiera reales.
 
 ---
 
@@ -145,24 +145,24 @@ mediaVOZ/
 └── README.md
 ```
 
-- **Conexión segura desde el navegador.** La clave solo se usa para pedir a Google un *token efímero* de un solo uso; la conversación viaja con ese token.
+- **Conexión segura desde el navegador.** La clave solo se emplea para solicitar a Google un *token efímero* de un solo uso; la conversación viaja con ese token.
 - **Datos blindados.** El asistente nunca recibe colecciones completas: un pedido solo se consulta por su código exacto, las claves consultables están en una lista blanca, cada persona solo ve sus citas y las respuestas grandes se bloquean.
 - **Sin dobles reservas.** Las operaciones se guardan en IndexedDB dentro de una transacción con índice único: abre dos pestañas, reserva el mismo hueco en ambas y verás que solo una lo consigue.
-- **Modelos.** Conversación: `gemini-4-live`, `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-preview-12-2025`. Especializados: `gemini-3.5-live-translate-preview` y `gemini-3.5-transcribe-live`. La disponibilidad depende de tu clave.
+- **Modelos.** Conversación: `gemini-4-live`, `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-preview-12-2025`. Especializados: `gemini-3.5-live-translate-preview` y `gemini-3.5-transcribe-live`. La disponibilidad depende de la clave utilizada.
 - **Palabras clave e informes.** Por defecto `gemini-3.8-flash` con razonamiento bajo; alternativas `gemini-3.5-flash-lite` y `gemini-3.6-flash`. Las peticiones se procesan en cola, con tiempo máximo por intento y modelos de respaldo.
 
 ---
 
-## Si algo no funciona
+## Resolución de problemas
 
-| Síntoma | Qué revisar |
+| Síntoma | Aspectos que verificar |
 |---|---|
-| «No se pudo obtener token temporal» | Clave mal copiada, cuota agotada o modelo no disponible para tu cuenta |
-| No se oye nada / no te escucha | Permiso de micrófono del navegador; usa `localhost` en lugar de abrir el archivo |
-| «HTTP 503» o «HTTP 429» al generar texto | Modelo saturado o cupo diario agotado: la página prueba otros modelos; si todos fallan, espera o activa la facturación |
-| La sesión se corta | Límite de nueve minutos por demostración, red inestable o cuota. Si Google cierra con el código 1011 y el mensaje «You exceeded your current quota», la aplicación **no reconecta** (reconectar consumiría más cuota) y muestra un diagnóstico con la respuesta completa del proveedor, copiable. Un cierre 1011 sin mensaje de cuota se reintenta hasta tres veces con espera progresiva |
-| Palabras clave en pausa | Tras un 429 se pausan el tiempo que indica Google; la conversación continúa. Elija otro modelo de texto o desactívelas para ahorrar cuota |
-| Responde a ruidos | Configuración → Interrupciones → *Con filtro* y sensibilidad *Baja* |
+| «No se pudo obtener token temporal» | Clave copiada incorrectamente, cuota agotada o modelo no disponible para la cuenta |
+| No se oye audio o no se capta la voz | Permiso de micrófono del navegador; utilizar `localhost` en lugar de abrir el archivo directamente |
+| «HTTP 503» o «HTTP 429» al generar texto | Modelo saturado o cupo diario agotado: la página ensaya otros modelos; si todos fallan, debe esperarse o activarse la facturación |
+| La sesión se corta | Límite de nueve minutos por demostración, red inestable o cuota. Si Google cierra con el código 1011 y el mensaje «You exceeded your current quota», la aplicación **no reconecta** (hacerlo consumiría más cuota) y muestra un diagnóstico copiable con la respuesta completa del proveedor. Un cierre 1011 sin mensaje de cuota se reintenta hasta tres veces con espera progresiva |
+| Palabras clave suspendidas | Tras un 429 se suspenden durante el tiempo que indica Google, y la conversación continúa. Puede elegirse otro modelo de texto o desactivarlas para ahorrar cuota |
+| El asistente responde a ruidos ambientales | Configuración → Interrupciones → *Con filtro* y sensibilidad *Baja* |
 
 ---
 
@@ -175,7 +175,7 @@ npx playwright install chromium
 npm run test:e2e               # navegador con Google simulado: cuota 1011, consentimiento, CSP, móvil
 ```
 
-Las pruebas de navegador simulan el WebSocket y el endpoint de tokens de Google, de modo que no necesitan clave ni consumen cuota. Se ejecutan en cada PR mediante GitHub Actions. Con otro navegador instalado, use `CHROME_PATH=/ruta/al/chrome`.
+Las pruebas de navegador simulan el WebSocket y el punto de acceso de tokens de Google, por lo que no requieren clave ni consumen cuota. Se ejecutan en cada *pull request* mediante GitHub Actions. Si se dispone de otro navegador instalado, puede indicarse con `CHROME_PATH=/ruta/al/chrome`.
 
 ---
 
@@ -199,6 +199,6 @@ Las pruebas de navegador simulan el WebSocket y el endpoint de tokens de Google,
 
 <div align="center">
 
-Prototipo · Datos y empresas ficticios en las demostraciones · Para entrevistas con personas reales, lea antes la [política de privacidad](privacidad.html)
+Prototipo · Datos y empresas ficticios en las demostraciones · Antes de realizar entrevistas con personas reales, debe leerse la [política de privacidad](privacidad.html)
 
 </div>
