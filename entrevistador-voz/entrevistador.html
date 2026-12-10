@@ -690,7 +690,33 @@ function politicaCierre(evento,estado){
   return {accion:"terminar",espera:0,reintentos:n,diag};
 }
 
-root.GeminiLive={MODELOS,VOCES,ESPERAS,token,urlWs,politicaCierre};
+/* Ajustes compartidos entre pantallas (misma página de origen): modelo, voz y proveedor. Nunca claves ni conversaciones.
+   Se guardan en el navegador de la persona; si el almacenamiento no está disponible, todo sigue funcionando sin recordar. */
+const CLAVE_AJUSTES="mediaVOZ.ajustes.v1";
+const PROVEEDORES=["google","ollama"];
+function valida(o){
+  const r={}; if(!o||typeof o!=="object") return r;
+  if(typeof o.modelo==="string"&&/^[A-Za-z0-9][\w.:-]{0,79}$/.test(o.modelo)) r.modelo=o.modelo;
+  if(typeof o.voz==="string"&&VOCES.includes(o.voz)) r.voz=o.voz;
+  if(typeof o.proveedor==="string"&&PROVEEDORES.includes(o.proveedor)) r.proveedor=o.proveedor;
+  if(o.local&&typeof o.local==="object"){
+    const l={}; for(const k of ["url","modelo","stt","sttUrl","sttModelo","tts","ttsUrl","ttsModelo","ttsVoz"]) if(typeof o.local[k]==="string"&&o.local[k].length<=200) l[k]=o.local[k];
+    r.local=l;
+  }
+  return r;
+}
+const almacen=()=>{ try{ return root.localStorage||null; }catch(e){ return null; } };
+const ajustes={
+  lee(){ const a=almacen(); if(!a) return {}; try{ return valida(JSON.parse(a.getItem(CLAVE_AJUSTES)||"{}")); }catch(e){ return {}; } },
+  guarda(parcial){
+    const a=almacen(); if(!a) return false;
+    try{ const nuevo=valida(Object.assign({},ajustes.lee(),parcial)); a.setItem(CLAVE_AJUSTES,JSON.stringify(nuevo)); return true; }catch(e){ return false; }
+  },
+  borra(){ const a=almacen(); if(a) try{ a.removeItem(CLAVE_AJUSTES); }catch(e){} },
+  CLAVE:CLAVE_AJUSTES
+};
+
+root.GeminiLive={MODELOS,VOCES,ESPERAS,token,urlWs,politicaCierre,ajustes};
 })(typeof window!=="undefined"?window:globalThis);
 </script>
 <script>
@@ -1112,7 +1138,10 @@ const CASOS = {
   saludo:"Salude, explique el propósito de la conversación y pida que se presente."}
 };
 const $ = id => document.getElementById(id);
-{ const sm=$("modelo"), sv=$("voz"); sm.textContent=""; GeminiLive.MODELOS.forEach(m=>sm.add(new Option(m.id,m.id))); sm.value="gemini-3.8-live"; sv.textContent=""; GeminiLive.VOCES.forEach(v=>sv.add(new Option(v,v))); }
+{ const sm=$("modelo"), sv=$("voz"); sm.textContent=""; GeminiLive.MODELOS.forEach(m=>sm.add(new Option(m.id,m.id))); sm.value="gemini-3.8-live"; sv.textContent=""; GeminiLive.VOCES.forEach(v=>sv.add(new Option(v,v)));
+  /* Ajustes comunes con Live Lab: lo elegido en una pantalla se recuerda en la otra. */
+  const a=GeminiLive.ajustes.lee(); if(a.modelo&&[...sm.options].some(x=>x.value===a.modelo)) sm.value=a.modelo; if(a.voz) sv.value=a.voz;
+  sm.addEventListener("change",()=>GeminiLive.ajustes.guarda({modelo:sm.value})); sv.addEventListener("change",()=>GeminiLive.ajustes.guarda({voz:sv.value})); }
 CASOS.yogur = {
  "n": "Test de conceptos (yogur) · investigación de mercados",
  "rol": "Entrevistadora de investigación de mercados",
@@ -1449,7 +1478,12 @@ function aplicaProveedor(){
   if(typeof CLV!=="undefined"&&CLV){ $("kwChk").checked=!l; CLV.activo=!l; }
   vista();
 }
-for(const id of LOCAL_CAMPOS) $(id).addEventListener("change",aplicaProveedor);
+/* Proveedor y ajustes locales: se recuerdan entre visitas y pantallas (sin claves). */
+{ const a=GeminiLive.ajustes.lee(), l=a.local||{}, M={url:"olUrl",modelo:"olModelo",stt:"sttTipo",sttUrl:"sttUrl",sttModelo:"sttModelo",tts:"ttsTipo",ttsUrl:"ttsUrl",ttsModelo:"ttsModelo",ttsVoz:"ttsVoz"};
+  for(const [k,id] of Object.entries(M)){ const el=$(id); if(el&&l[k]!==undefined&&(el.tagName!=="SELECT"||[...el.options].some(o=>o.value===l[k]&&!o.disabled))) el.value=l[k]; }
+  if(a.proveedor&&$("prov").value!==a.proveedor) $("prov").value=a.proveedor; }
+const guardaProveedor=()=>{ const c=leeLocal(); GeminiLive.ajustes.guarda({proveedor:c.proveedor,local:{url:c.url,modelo:c.modelo,stt:c.stt,sttUrl:c.sttUrl,sttModelo:c.sttModelo,tts:c.tts,ttsUrl:c.ttsUrl,ttsModelo:c.ttsModelo,ttsVoz:c.ttsVoz}}); };
+for(const id of LOCAL_CAMPOS) $(id).addEventListener("change",()=>{ aplicaProveedor(); guardaProveedor(); });
 $("olBuscar").onclick=async()=>{
   const m=$("olMsg"); m.textContent="Consultando Ollama…";
   try{ Local.configura(leeLocal()); const ms=await Local.listModels(Local.cfg.url);

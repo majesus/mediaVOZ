@@ -55,5 +55,31 @@ function politicaCierre(evento,estado){
   return {accion:"terminar",espera:0,reintentos:n,diag};
 }
 
-root.GeminiLive={MODELOS,VOCES,ESPERAS,token,urlWs,politicaCierre};
+/* Ajustes compartidos entre pantallas (misma página de origen): modelo, voz y proveedor. Nunca claves ni conversaciones.
+   Se guardan en el navegador de la persona; si el almacenamiento no está disponible, todo sigue funcionando sin recordar. */
+const CLAVE_AJUSTES="mediaVOZ.ajustes.v1";
+const PROVEEDORES=["google","ollama"];
+function valida(o){
+  const r={}; if(!o||typeof o!=="object") return r;
+  if(typeof o.modelo==="string"&&/^[A-Za-z0-9][\w.:-]{0,79}$/.test(o.modelo)) r.modelo=o.modelo;
+  if(typeof o.voz==="string"&&VOCES.includes(o.voz)) r.voz=o.voz;
+  if(typeof o.proveedor==="string"&&PROVEEDORES.includes(o.proveedor)) r.proveedor=o.proveedor;
+  if(o.local&&typeof o.local==="object"){
+    const l={}; for(const k of ["url","modelo","stt","sttUrl","sttModelo","tts","ttsUrl","ttsModelo","ttsVoz"]) if(typeof o.local[k]==="string"&&o.local[k].length<=200) l[k]=o.local[k];
+    r.local=l;
+  }
+  return r;
+}
+const almacen=()=>{ try{ return root.localStorage||null; }catch(e){ return null; } };
+const ajustes={
+  lee(){ const a=almacen(); if(!a) return {}; try{ return valida(JSON.parse(a.getItem(CLAVE_AJUSTES)||"{}")); }catch(e){ return {}; } },
+  guarda(parcial){
+    const a=almacen(); if(!a) return false;
+    try{ const nuevo=valida(Object.assign({},ajustes.lee(),parcial)); a.setItem(CLAVE_AJUSTES,JSON.stringify(nuevo)); return true; }catch(e){ return false; }
+  },
+  borra(){ const a=almacen(); if(a) try{ a.removeItem(CLAVE_AJUSTES); }catch(e){} },
+  CLAVE:CLAVE_AJUSTES
+};
+
+root.GeminiLive={MODELOS,VOCES,ESPERAS,token,urlWs,politicaCierre,ajustes};
 })(typeof window!=="undefined"?window:globalThis);
