@@ -871,6 +871,16 @@ function aJsonSchema(s){
   return o;
 }
 
+/* Distingue «Ollama no está en marcha» de «Ollama responde pero el navegador bloquea esta página» (CORS o acceso a la red local):
+   una petición no-cors se resuelve, aunque su respuesta sea opaca, si hay un servidor escuchando. */
+async function mensajeConexion(url,fetchImpl){
+  const base=urlLocal(url), origen=(root.location&&root.location.origin&&root.location.origin!=="null")?root.location.origin:"el origen de esta página";
+  let escucha=false;
+  try{ await (fetchImpl||root.fetch.bind(root))(base+"/api/tags",{mode:"no-cors",cache:"no-store",signal:AbortSignal.timeout(3000)}); escucha=true; }catch(e){}
+  if(escucha) return "Ollama responde en "+base+", pero el navegador bloquea la petición de esta página. Autorice su origen: configure OLLAMA_ORIGINS="+origen+" y reinicie Ollama (el enlace «¿Cómo instalar y ejecutar Ollama?» muestra el comando para su sistema). Si Chrome solicita permiso para acceder a la red local, permítalo.";
+  return "No hay respuesta en "+base+". Compruebe que Ollama está en marcha y que la dirección y el puerto son correctos (por defecto, 11434).";
+}
+
 function mensajeOllama(estado,detalle){
   const origen=(root.location&&root.location.origin&&root.location.origin!=="null")?root.location.origin:"el origen de esta página";
   const cors="Configure OLLAMA_ORIGINS="+origen+" y reinicie Ollama.";
@@ -923,7 +933,7 @@ async function chatJson({url,model,prompt,schema,think,signal,tiempo,fetchImpl})
   try{ r=await fetchImpl(urlLocal(url)+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cuerpo),signal:sig}); }
   catch(e){
     if(e&&(e.name==="TimeoutError"||e.name==="AbortError")) throw Object.assign(new Error("Ollama no respondió a tiempo con el modelo «"+model+"»."),{timeout:true});
-    throw new Error("No se pudo conectar con Ollama en "+url+". Compruebe que está en marcha y que OLLAMA_ORIGINS permite este origen.");
+    throw new Error("No se pudo conectar con Ollama en "+url+". "+await mensajeConexion(url,fetchImpl));
   }
   if(!r.ok){ const d=await r.text().catch(()=>""); throw Object.assign(new Error(mensajeOllama(r.status,d.slice(0,120))),{status:r.status}); }
   const j=await r.json();
@@ -939,13 +949,15 @@ async function listModels(url,fetchImpl,tiempo){
   let r;
   try{ r=await fetchImpl(ep,{signal:AbortSignal.timeout(tiempo||6000),cache:"no-store"}); }
   catch(e){
-    const d=e&&e.name==="TimeoutError"?"La consulta agotó el tiempo.":"El navegador no pudo abrir la conexión.";
-    throw new Error(d+" Abra "+ep+" directamente. Si no responde, inicie Ollama en este equipo; si responde, configure OLLAMA_ORIGINS con el origen de esta página y reinicie Ollama.");
+    if(e&&e.name==="TimeoutError") throw new Error("La consulta agotó el tiempo. Compruebe que Ollama está en marcha en "+base+".");
+    throw new Error(await mensajeConexion(url,fetchImpl));
   }
   if(!r.ok) throw new Error(mensajeOllama(r.status,""));
   const d=await r.json().catch(()=>null);
   if(!d||!Array.isArray(d.models)) throw new Error("La dirección "+ep+" no devolvió el catálogo de Ollama.");
-  return d.models.filter(m=>m&&typeof m.name==="string").map(m=>({name:m.name,size:m.size||0}));
+  /* Se excluyen los modelos solo de incrustaciones (bge-m3, nomic-embed-text…): no sirven para conversar. */
+  const conversa=m=>!Array.isArray(m.capabilities)||m.capabilities.includes("completion");
+  return d.models.filter(m=>m&&typeof m.name==="string"&&conversa(m)).map(m=>({name:m.name,size:m.size||0,herramientas:Array.isArray(m.capabilities)&&m.capabilities.includes("tools"),razona:Array.isArray(m.capabilities)&&m.capabilities.includes("thinking")}));
 }
 
 /* ───────── Configuración ───────── */
