@@ -46,7 +46,16 @@ a{color:var(--ink)}a:hover{color:var(--acc)}
 <h2>4. Proveedor: Google AI Studio</h2>
 <p>Las condiciones de la API de Gemini distinguen entre el <em>nivel gratuito</em> y el <em>nivel de pago</em>. En el nivel gratuito Google puede utilizar el contenido enviado para mejorar sus productos y puede ser revisado por personas; en el nivel de pago, no lo utiliza para entrenar sus modelos. Para entrevistas con personas reales se recomienda un proyecto de pago con un acuerdo de tratamiento de datos adecuado y la verificación de las transferencias internacionales aplicables. Consulte las <a href="https://ai.google.dev/gemini-api/terms" rel="noopener noreferrer">condiciones vigentes</a>.</p>
 
-<h2>5. Seguridad de las claves</h2>
+<h2>5. Modo local con Ollama</h2>
+<p>El entrevistador puede ejecutarse con un modelo de lenguaje local mediante <a href="https://ollama.com" rel="noopener noreferrer">Ollama</a>. En ese modo el texto de la conversación, el informe y las palabras clave se procesan en el equipo de la persona usuaria, sin clave ni cuenta de Google. Conviene distinguir tres componentes:</p>
+<ul>
+<li><strong>Modelo de lenguaje (Ollama):</strong> local. La aplicación solo admite direcciones <code>localhost</code> y <code>127.0.0.1</code>.</li>
+<li><strong>Reconocimiento de voz:</strong> si se elige el del navegador, en Chrome el audio lo procesa Google y el modo no es íntegramente local. Para que el audio no salga del equipo debe usarse un servidor de transcripción local compatible con OpenAI (por ejemplo, faster-whisper-server).</li>
+<li><strong>Síntesis de voz:</strong> se emplean preferentemente las voces instaladas en el sistema; un servidor local compatible con OpenAI es opcional. Las voces «online» de algunos navegadores envían el texto a la nube.</li>
+</ul>
+<p>La página muestra en cada configuración el destino real de los datos y lo incorpora a la confirmación de consentimiento.</p>
+
+<h2>6. Seguridad de las claves</h2>
 <ul>
 <li>Cada persona usa <strong>su propia clave</strong>; la aplicación no incluye ninguna.</li>
 <li>La clave solo se emplea para obtener un <em>token efímero</em> de un solo uso con la sesión limitada en el tiempo; la conversación en directo viaja con ese token, no con la clave.</li>

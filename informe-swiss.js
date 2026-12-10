@@ -142,6 +142,8 @@ async function modeloDisponible(clave){
    opc: {porPeticion: ms máximos por intento (40000), total: ms máximos en conjunto (90000)} */
 async function llamaTexto(modelo,clave,prompt,schema,opc){
   opc=opc||{};
+  /* Proveedor local (Ollama): mismo contrato, sin claves ni modelos de Google. */
+  if(root.Local&&root.Local.activo&&root.Local.activo()) return root.Local.llamaTexto(prompt,schema,opc);
   const porPeticion=opc.porPeticion||40000,total=opc.total||90000,fin=Date.now()+total;
   const tope=m=>{const e=new Error(m);e.timeout=true;return e};
   /* Razonamiento «bajo» en la serie 3 (opc.pensar): respuesta rápida sin renunciar a la calidad. Si el modelo lo rechaza, se reenvía sin él. */

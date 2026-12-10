@@ -1,0 +1,161 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+require("../../local-ollama.js");
+const L = globalThis.Local;
+
+const ndjson = lineas => new Response(new ReadableStream({
+  start(c) { const e = new TextEncoder(); for (const l of lineas) c.enqueue(e.encode(JSON.stringify(l) + "\n")); c.close(); }
+}), { status: 200 });
+const chunk = t => ({ message: { role: "assistant", content: t }, done: false });
+const fin = { done: true, prompt_eval_count: 12, eval_count: 7 };
+
+test("ThinkFilter elimina el razonamiento aunque las etiquetas lleguen partidas", () => {
+  const f = new L.ThinkFilter(); let s = "";
+  for (const t of ["Hola <thi", "nk>razono ", "mucho</th", "ink> mundo", "."]) s += f.push(t);
+  s += f.flush();
+  assert.equal(s, "Hola  mundo.");
+  const g = new L.ThinkFilter();
+  assert.equal(g.push("a < b y c"), "a < b y c");
+});
+
+test("splitSentences separa frases en streaming y respeta abreviaturas", () => {
+  let r = L.splitSentences("Hola, soy Ana. ¿Qué tal estás? Me gu", false);
+  assert.deepEqual(r.sentences, ["Hola, soy Ana.", "¿Qué tal estás?"]);
+  assert.equal(r.rest, "Me gu");
+  r = L.splitSentences("El Dr. García dice", false);
+  assert.deepEqual(r.sentences, []);
+  r = L.splitSentences("Fin sin punto", true);
+  assert.deepEqual(r.sentences, ["Fin sin punto"]);
+  assert.equal(r.rest, "");
+});
+
+test("speakable limpia markdown y acotaciones", () => {
+  assert.equal(L.speakable("**Hola** (sonríe) `mundo`  ## fin"), "Hola mundo fin");
+});
+
+test("buildMessages empieza siempre por la persona y recorta el historial", () => {
+  const h = [];
+  for (let i = 0; i < 10; i++) { h.push({ role: "user", content: "u" + i }); h.push({ role: "assistant", content: "a" + i }); }
+  const m = L.buildMessages({ instructions: "SYS", history: h, turns: 2 });
+  assert.equal(m[0].role, "system");
+  assert.equal(m[1].role, "user");
+  assert.equal(m.length, 5);
+  const n = L.buildMessages({ instructions: "S", history: [{ role: "assistant", content: "x" }, { role: "user", content: "y" }], turns: 5 });
+  assert.equal(n[1].content, "y");
+});
+
+test("urlLocal solo admite direcciones del propio equipo", () => {
+  assert.equal(L.urlLocal("http://localhost:11434/"), "http://localhost:11434");
+  assert.equal(L.urlLocal("http://127.0.0.1:8000/v1"), "http://127.0.0.1:8000/v1");
+  for (const mala of ["https://api.openai.com", "http://192.168.1.5:11434", "http://localhost.evil.com", "javascript:alert(1)", "http://localhost:11434@evil.com", "http://[::1]:11434", ""])
+    assert.throws(() => L.urlLocal(mala), /propio equipo/);
+});
+
+test("aJsonSchema convierte tipos de Gemini a JSON Schema", () => {
+  const s = L.aJsonSchema({ type: "OBJECT", required: ["a"], properties: { a: { type: "ARRAY", items: { type: "STRING", enum: ["x", "y"] } } } });
+  assert.deepEqual(s, { type: "object", required: ["a"], properties: { a: { type: "array", items: { type: "string", enum: ["x", "y"] } } } });
+});
+
+test("streamChat entrega tokens sin el razonamiento y devuelve el uso", async () => {
+  let pedido;
+  const fetchImpl = async (url, init) => { pedido = { url, cuerpo: JSON.parse(init.body) }; return ndjson([chunk("<think>pienso</think>Hola"), chunk(" mundo."), fin]); };
+  const tokens = [];
+  const uso = await L.streamChat({ url: "http://localhost:11434", model: "qwen3.5:9b", messages: [], think: false, onToken: t => tokens.push(t), fetchImpl });
+  assert.equal(tokens.join(""), "Hola mundo.");
+  assert.deepEqual(uso, { prompt_tokens: 12, completion_tokens: 7 });
+  assert.equal(pedido.url, "http://localhost:11434/api/chat");
+  assert.equal(pedido.cuerpo.think, false, "los modelos con razonamiento reciben think:false");
+  assert.equal(pedido.cuerpo.stream, true);
+});
+
+test("streamChat no envía think a modelos sin razonamiento", async () => {
+  let cuerpo;
+  await L.streamChat({ url: "http://localhost:11434", model: "gemma3:12b", messages: [], think: false, onToken() {}, fetchImpl: async (u, i) => { cuerpo = JSON.parse(i.body); return ndjson([fin]); } });
+  assert.equal("think" in cuerpo, false);
+});
+
+test("streamChat traduce los errores de Ollama", async () => {
+  await assert.rejects(L.streamChat({ url: "http://localhost:11434", model: "m", messages: [], onToken() {}, fetchImpl: async () => new Response("model 'm' not found", { status: 404 }) }),
+    e => e.status === 404 && /ollama pull/.test(e.message));
+  await assert.rejects(L.streamChat({ url: "http://localhost:11434", model: "m", messages: [], onToken() {}, fetchImpl: async () => new Response("", { status: 403 }) }),
+    /OLLAMA_ORIGINS/);
+  await assert.rejects(L.streamChat({ url: "http://evil.example", model: "m", messages: [], onToken() {}, fetchImpl: async () => { throw new Error("no debe llamarse"); } }), /propio equipo/);
+});
+
+test("chatJson pide formato estructurado, quita el razonamiento y valida el JSON", async () => {
+  let cuerpo;
+  const ok = await L.chatJson({ url: "http://localhost:11434", model: "qwen3:14b", prompt: "p", schema: { type: "OBJECT", properties: { x: { type: "STRING" } } },
+    fetchImpl: async (u, i) => { cuerpo = JSON.parse(i.body); return Response.json({ message: { content: '<think>…</think>```json\n{"x":"a"}\n```' } }); } });
+  assert.deepEqual(ok.datos, { x: "a" });
+  assert.equal(cuerpo.format.type, "object");
+  assert.equal(cuerpo.stream, false);
+  await assert.rejects(L.chatJson({ url: "http://localhost:11434", model: "m", prompt: "p", fetchImpl: async () => Response.json({ message: { content: "no es json" } }) }), /JSON válido/);
+  await assert.rejects(L.chatJson({ url: "http://localhost:11434", model: "m", prompt: "p", fetchImpl: async () => { throw new TypeError("fetch failed"); } }), /No se pudo conectar con Ollama/);
+});
+
+test("listModels devuelve el catálogo o explica cómo resolver CORS", async () => {
+  const lista = await L.listModels("http://localhost:11434", async () => Response.json({ models: [{ name: "qwen3.5:9b", size: 5 }, { nombre: "x" }] }));
+  assert.deepEqual(lista, [{ name: "qwen3.5:9b", size: 5 }]);
+  await assert.rejects(L.listModels("http://localhost:11434", async () => { throw new TypeError("Failed to fetch"); }), /OLLAMA_ORIGINS/);
+  await assert.rejects(L.listModels("http://localhost:11434", async () => Response.json({ otra: 1 })), /no devolvió el catálogo/);
+});
+
+/* ───────── Motor con navegador simulado ───────── */
+function ventanaFalsa({ dice = [] } = {}) {
+  const v = { habladas: [], reconocedores: [] };
+  v.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  v.speechSynthesis = { getVoices: () => [], speak(u) { v.habladas.push(u.text); setTimeout(() => u.onend && u.onend(), 5); }, cancel() { v.habladas.push("<cancel>"); } };
+  v.SpeechRecognition = class {
+    constructor() { v.reconocedores.push(this); }
+    start() { this.activo = true; } abort() { this.activo = false; }
+    dice(texto) { this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: texto }], { isFinal: true })] }); }
+  };
+  return v;
+}
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+test("motor: turno completo (inicio, voz, relevo a la escucha, turno de la persona)", async () => {
+  L.configura({ proveedor: "ollama", pausaMs: 20, turnos: 6 });
+  const W = ventanaFalsa(); const eventos = []; const pedidos = [];
+  let n = 0;
+  const fetchImpl = async (u, i) => { pedidos.push(JSON.parse(i.body)); n++; return ndjson([chunk(n === 1 ? "Buenos días. Soy Ana." : "Gracias por contarlo."), fin]); };
+  const m = L.motor({ ventana: W, fetchImpl, instrucciones: () => "SISTEMA",
+    alUsuario: t => eventos.push("U:" + t), alAsistente: t => eventos.push("A:" + t), alTurno: () => eventos.push("turno"), alError: e => eventos.push("ERR:" + e.message) });
+  await m.inicia("Comience.");
+  assert.deepEqual(W.habladas.filter(x => !x.startsWith("<")), ["Buenos días.", "Soy Ana."]);
+  assert.equal(W.reconocedores.length, 1, "al terminar de hablar se escucha");
+  assert.equal(m.hablando, false);
+  W.reconocedores[0].dice("Hola, quiero opinar");
+  await espera(120);
+  assert.ok(eventos.includes("U:Hola, quiero opinar"));
+  assert.equal(W.reconocedores[0].activo, false, "se detiene el reconocimiento mientras responde");
+  const h = m.historial();
+  assert.deepEqual(h.map(x => x.role), ["user", "assistant", "user", "assistant"]);
+  assert.equal(pedidos[1].messages[0].content, "SISTEMA");
+  assert.equal(pedidos[1].messages.at(-1).content, "Hola, quiero opinar");
+  assert.equal(W.reconocedores.length, 2, "tras el segundo turno se vuelve a escuchar");
+  m.detiene();
+  assert.ok(W.habladas.includes("<cancel>"));
+});
+
+test("motor: un error de Ollama se notifica, no deja huérfano el historial y se vuelve a escuchar", async () => {
+  L.configura({ proveedor: "ollama", pausaMs: 20 });
+  const W = ventanaFalsa(); const errores = [];
+  const m = L.motor({ ventana: W, fetchImpl: async () => new Response("boom", { status: 500 }), instrucciones: () => "S", alError: e => errores.push(e.message) });
+  await m.inicia("x");
+  assert.equal(errores.length, 1);
+  assert.deepEqual(m.historial(), []);
+  assert.equal(W.reconocedores.length, 1);
+  m.detiene();
+});
+
+test("motor: detener durante la respuesta cancela la petición y no escucha", async () => {
+  L.configura({ proveedor: "ollama", pausaMs: 20 });
+  const W = ventanaFalsa(); let senal;
+  const fetchImpl = (u, i) => new Promise((_, no) => { senal = i.signal; senal.addEventListener("abort", () => no(Object.assign(new Error("abortado"), { name: "AbortError" }))); });
+  const m = L.motor({ ventana: W, fetchImpl, instrucciones: () => "S" });
+  const p = m.inicia("x"); await espera(20);
+  assert.equal(m.pensando, true);
+  m.detiene(); await p;
+  assert.equal(W.reconocedores.length, 0);
+});
