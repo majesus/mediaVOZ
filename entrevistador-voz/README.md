@@ -20,6 +20,12 @@ Cada informe se genera sobre una copia de la transcripción en ese momento; si l
 
 Si el flujo de Ollama se corta antes del final, el texto recibido se marca como parcial y no se conserva como turno completo en el historial del modelo. Finalizar cancela también el audio HTTP pendiente o en reproducción.
 
+### Configuración en móvil
+
+**Configuración** abre el mismo panel lateral que Live Lab. En un teléfono, los ajustes ocupan la pantalla, se desplazan sin mover la entrevista y el botón **Cerrar** sigue visible. El panel conserva los ajustes al cerrarse. En ordenador es un panel lateral no modal.
+
+La carcasa se mantiene en `panel-configuracion.css` y `panel-configuracion.js`. Si se modifica uno de esos archivos, ejecute `node scripts/sincroniza.mjs` para actualizar la copia del entrevistador y conservar su uso como HTML independiente.
+
 ### Opciones de investigación
 
 - **Grabación del micrófono:** desactivada por defecto. Active la casilla de consentimiento específico antes de iniciar. El archivo (WebM, Ogg o M4A según el navegador) recoge la señal captada por el navegador, anterior a la transcripción; no incluye una pista independiente de la voz del asistente. Se conserva solo en memoria de la pestaña (límite de 64 MiB), no se envía al proveedor y se descarga al cerrar la entrevista. No sustituye a la autorización de los datos enviados en directo. Descárguelo antes de recargar o de empezar otra entrevista; no hay recuperación de una pestaña cerrada. Custodie los archivos conforme al protocolo de su estudio.

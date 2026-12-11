@@ -11,23 +11,15 @@
   body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
   header{height:72px;padding:0 4vw;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between;align-items:center;gap:1rem}
   .brand strong{display:block;font-size:21px;letter-spacing:-.055em;line-height:1;font-weight:750}.brand small{display:block;letter-spacing:.1em;font-size:9px;margin-top:3px;color:var(--mut)}
-  #btnCfg{display:inline-flex;align-items:center;gap:.5rem}
-  #btnCfg svg{width:1.05rem;height:1.05rem;transition:transform .3s}
-  #btnCfg[aria-expanded="true"]{background:#fff;color:var(--ink)}
-  #btnCfg[aria-expanded="true"] svg{transform:rotate(90deg)}
   :focus-visible{outline:2px solid var(--acc);outline-offset:3px}
   main{display:flex;align-items:flex-start;padding:1.8rem 4vw;max-width:1600px;margin:auto}
   section{background:#fff;border:0;border-top:2px solid var(--ink)}
   #sala{flex:1;min-width:0;padding:1.2rem 1.3rem}
   #sala .in{max-width:1000px;margin:0 auto}
   #resumen{color:var(--mut);font-size:.85rem;margin:0 0 .4rem}
-  #config{flex:0 0 auto;width:0;margin-left:0;border-width:0;overflow:hidden;opacity:0;max-height:calc(100vh - 7rem);transition:width .3s ease,margin .3s ease,opacity .25s ease}
-  #config .cfg-in{width:min(540px,45vw);padding:1.2rem 1.3rem}
-  main.abierto #config{width:min(540px,45vw);margin-left:2rem;border-width:2px 0 0;opacity:1;overflow-y:auto}
   #log{height:calc(100vh - 23rem);min-height:300px}
-  main:not(.abierto) #log{font-size:1.12rem}
-  @media(prefers-reduced-motion:reduce){#config,#btnCfg svg{transition:none}}
-  @media(max-width:860px){main{flex-direction:column;padding:1rem}main.abierto #config{width:100%;margin:1rem 0 0}#config .cfg-in{width:100%}.brand small{display:none}}
+  #log{font-size:1.12rem}
+  @media(max-width:860px){main{flex-direction:column;padding:1rem}#sala{width:100%;max-width:100%}.brand small{display:none}}
   h2{font:700 10px Helvetica,Arial,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--acc);margin:0 0 .8rem}
   label{display:block;margin:.75rem 0 .2rem;font-weight:600;font-size:.85rem}
   label small{font-weight:400;color:var(--mut)}
@@ -93,10 +85,126 @@
   #ayudaOllama .cerrar{background:none;color:var(--ink);border:0;font-size:1.4rem;line-height:1;padding:.1rem .5rem}
   #ayudaOllama .cerrar:hover:not(:disabled){background:var(--panel)}
 </style>
+<style id="css-panel-configuracion">
+/* Carcasa compartida de configuración: Live Lab y entrevistador. */
+.config-trigger, #config .config-close {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #171717;
+  font: 600 14px/1.35 Helvetica, Arial, sans-serif;
+  min-height: 44px;
+  padding: 8px 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.config-trigger:hover:not(:disabled), #config .config-close:hover:not(:disabled) {
+  background: transparent;
+  color: #c91820;
+}
+dialog.config-drawer {
+  position: fixed;
+  inset: 0 0 auto auto;
+  z-index: 20;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+  color: #171717;
+  background: #fff;
+  border: 0;
+  border-left: 1px solid #171717;
+  border-top: 5px solid #c91820;
+  border-radius: 0;
+  box-shadow: -18px 0 40px rgb(0 0 0 / 14%);
+  font: 14px/1.5 Helvetica, Arial, sans-serif;
+}
+dialog.config-drawer[open] { animation: config-entra .22s ease-out; }
+dialog.config-drawer::backdrop { background: rgb(0 0 0 / 40%); }
+html:has(dialog.config-drawer:modal) { overflow: hidden; }
+
+#config .config-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) 12px max(26px, env(safe-area-inset-left));
+  border-bottom: 1px solid #d6d6d6;
+  background: #fff;
+}
+#config .config-head h2 {
+  margin: 0;
+  color: #171717;
+  font: 400 28px/1.12 Helvetica, Arial, sans-serif;
+  letter-spacing: -.04em;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+#config .config-close { min-width: 64px; }
+#config .config-body {
+  padding: 0 max(26px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#config label { display: block; font-size: 12px; font-weight: 400; margin: 17px 0 0; }
+#config :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #aaa;
+  border-radius: 0;
+  background: #fff;
+  color: inherit;
+  margin: 6px 0;
+  padding: 10px;
+  font: 400 14px/1.35 Helvetica, Arial, sans-serif;
+}
+#config :is(input, select, textarea):disabled { background: #eee; color: #777; }
+#config small { font-size: 11px; font-weight: 400; color: #666; }
+#config .fila > *, #config .fila2 > * { min-width: 0; }
+#config :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #c91820;
+  outline-offset: 3px;
+}
+#config :is(input, select, textarea, button, summary) { scroll-margin-block: 84px 16px; }
+#config [hidden] { display: none !important; }
+@keyframes config-entra {
+  from { transform: translateX(28px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (max-width: 600px) {
+  #config .config-head {
+    padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
+  }
+  #config .config-body {
+    padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
+  }
+  #config .config-head h2 { font-size: clamp(22px, 6.5vw, 28px); }
+  #config .fila { grid-template-columns: minmax(0, 1fr) !important; gap: 0; }
+  #config :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.config-drawer[open] { animation: none; }
+}
+</style>
 </head>
 <body>
 <header><a class="brand" href="../index.html" style="text-decoration:none;color:inherit" aria-label="Ir al inicio de mediaVOZ"><strong>LIVE LAB</strong><small>ENTREVISTADOR DE VOZ · TODO SE EJECUTA EN SU NAVEGADOR</small></a>
-<button id="btnCfg" type="button" aria-expanded="false" aria-controls="config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Configurar</span></button></header>
+<button id="btnCfg" class="config-trigger" type="button">Configuración ⚙</button></header>
 <main>
 <section id="sala"><div class="in">
   <h2>Entrevista</h2>
@@ -144,12 +252,12 @@
     <div id="infOut"></div>
   </section>
 </div></section>
-<section id="config" aria-label="Configuración de la entrevista" inert aria-hidden="true">
-<div class="cfg-in">
-  <h2>Configuración de la entrevista</h2>
-  <div class="asist" id="provBox">
-    <b>Proveedor de IA</b>
-    <div class="fila" style="grid-template-columns:1fr;margin-top:.4rem"><div><label for="prov">Proveedor</label><select id="prov"><option value="google" selected>Google · Gemini Live (voz nativa, en la nube)</option><option value="ollama">Ollama · modelo local (texto) con reconocimiento y síntesis de voz</option><option value="openai" disabled>OpenAI · GPT-Live (requiere un servidor propio que emita las sesiones)</option></select></div></div>
+</main>
+<dialog id="config" class="config-drawer" aria-labelledby="config-titulo">
+<div class="config-head"><h2 id="config-titulo">Configuración</h2><button class="config-close" type="button" autofocus>Cerrar ×</button></div>
+<div class="config-body">
+  <div id="provBox">
+    <label for="prov">Proveedor de IA</label><select id="prov"><option value="google" selected>Google · Gemini Live (voz nativa, en la nube)</option><option value="ollama">Ollama · modelo local (texto) con reconocimiento y síntesis de voz</option><option value="openai" disabled>OpenAI · GPT-Live (requiere un servidor propio que emita las sesiones)</option></select>
     <div id="cfgLocal" hidden>
       <p class="small" style="margin:.5rem 0 0"><button type="button" class="ayudaLink" id="ayAbre" aria-haspopup="dialog">¿Cómo instalar y ejecutar Ollama?</button></p>
       <div class="fila" style="grid-template-columns:2fr 2fr auto;margin-top:.6rem">
@@ -169,6 +277,10 @@
       <div class="fila" id="ttsHttp" hidden><div><label for="ttsUrl">Dirección del TTS</label><input id="ttsUrl" value="http://localhost:8880/v1" spellcheck="false"></div><div><label for="ttsModelo">Modelo del TTS</label><input id="ttsModelo" value="kokoro" spellcheck="false"></div><div><label for="ttsVoz">Voz del TTS</label><input id="ttsVoz" value="ef_dora" spellcheck="false"></div></div>
     </div>
     <p class="small" id="provNota" role="note"></p>
+  </div>
+  <div id="filaGemini">
+    <div><label for="modelo">Modelo de conversación</label><select id="modelo"><option value="gemini-4-live">gemini-4-live</option><option value="gemini-3.8-live" selected>gemini-3.8-live</option><option value="gemini-3.8-live-extended-thinking">gemini-3.8-live-extended-thinking</option><option value="gemini-3.1-flash-live-preview">gemini-3.1-flash-live-preview</option><option value="gemini-2.5-flash-native-audio-preview-12-2025">gemini-2.5-flash-native-audio-preview-12-2025</option></select></div>
+    <div><label for="voz">Voz</label><select id="voz"><option>Kore</option><option>Aoede</option><option>Puck</option><option>Charon</option><option>Zephyr</option></select></div>
   </div>
   <div class="asist" id="asist">
     <b>Asistente de configuración</b>
@@ -226,14 +338,9 @@
     <input type="file" id="fich" accept=".txt,.md,.csv,.json" multiple hidden>
     <input type="file" id="fcfg" accept=".json" hidden>
   </div>
-  <div class="fila" id="filaGemini" style="grid-template-columns:1fr 1fr">
-    <div><label for="voz">Voz</label><select id="voz"><option>Kore</option><option>Aoede</option><option>Puck</option><option>Charon</option><option>Zephyr</option></select></div>
-    <div><label for="modelo">Modelo de conversación</label><select id="modelo"><option value="gemini-4-live">gemini-4-live</option><option value="gemini-3.8-live" selected>gemini-3.8-live</option><option value="gemini-3.8-live-extended-thinking">gemini-3.8-live-extended-thinking</option><option value="gemini-3.1-flash-live-preview">gemini-3.1-flash-live-preview</option><option value="gemini-2.5-flash-native-audio-preview-12-2025">gemini-2.5-flash-native-audio-preview-12-2025</option></select></div>
-  </div>
   <details><summary>Ver las instrucciones completas que recibirá el asistente</summary><pre id="prev"></pre></details>
 </div>
-</section>
-</main>
+</dialog>
 
 <dialog id="ayudaOllama" aria-labelledby="ayTit">
   <div class="cab"><div><h2 id="ayTit">Cómo usar Ollama con mediaVOZ</h2><p>Ejecute el modelo de lenguaje en su propio equipo. Son cuatro pasos y se hacen una sola vez.</p></div><button type="button" class="cerrar" id="ayCierra" aria-label="Cerrar la ayuda">×</button></div>
@@ -270,6 +377,56 @@
   <div class="pie"><button type="button" class="sec" id="ayCierra2">Cerrar</button></div>
 </dialog>
 
+<script>
+/* ---- copia de panel-configuracion.js ---- */
+/* Un único controlador: escritorio lateral no modal; en móvil, el panel cubre
+   la pantalla y el diálogo nativo mantiene el foco en los ajustes. */
+(function (root) {
+  "use strict";
+  function conecta({ panel, boton, antesDeAbrir = () => true }) {
+    const cerrar = panel.querySelector(".config-close");
+    const movil = root.matchMedia("(max-width: 600px)");
+    const estado = abierto => boton.setAttribute("aria-expanded", String(abierto));
+
+    function abre() {
+      if (panel.open) return true;
+      if (antesDeAbrir() === false) return false;
+      panel.scrollTop = 0;
+      if (movil.matches) panel.showModal();
+      else panel.show();
+      panel.scrollTop = 0;
+      estado(true);
+      cerrar.focus({ preventScroll: true });
+      return true;
+    }
+    function cierra() {
+      if (!panel.open) return;
+      panel.close();
+      estado(false);
+      if (!boton.disabled) boton.focus({ preventScroll: true });
+    }
+
+    boton.setAttribute("aria-controls", panel.id);
+    boton.setAttribute("aria-haspopup", "dialog");
+    estado(false);
+    boton.addEventListener("click", () => panel.open ? cierra() : abre());
+    cerrar.addEventListener("click", cierra);
+    panel.addEventListener("cancel", e => { e.preventDefault(); cierra(); });
+    // Los diálogos no modales no emiten cancel. No capturar Escape de la ayuda de Ollama.
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && panel.open && !e.defaultPrevented &&
+          !document.querySelector("dialog:modal") &&
+          (panel.contains(document.activeElement) || document.activeElement === boton)) {
+        e.preventDefault();
+        cierra();
+      }
+    });
+    panel.addEventListener("close", () => estado(panel.open));
+    return { abre, cierra };
+  }
+  root.PanelConfiguracion = Object.freeze({ conecta });
+})(globalThis);
+</script>
 <script>
 /* ---- Turno híbrido; copia de turno-hibrido.js ---- */
 /* Fronteras de turno explícitas para Gemini Live en el modo híbrido.
@@ -1594,12 +1751,9 @@ function instrucciones(orden){
   ].filter(Boolean).join("\n\n");
 }
 const alternar = abrir => {
-  const m=document.querySelector("main"), b=$("btnCfg");
-  m.classList.toggle("abierto",abrir); $("config").inert=!abrir; $("config").setAttribute("aria-hidden",String(!abrir));
-  b.setAttribute("aria-expanded",String(abrir)); b.querySelector("span").textContent = abrir ? "Cerrar configuración" : "Configurar";
+  return abrir ? panelCfg.abre() : panelCfg.cierra();
 };
-$("btnCfg").onclick = () => alternar(!document.querySelector("main").classList.contains("abierto"));
-document.addEventListener("keydown", e => { if(e.key==="Escape" && document.querySelector("main").classList.contains("abierto") && $("config").contains(document.activeElement)){ alternar(false); $("btnCfg").focus(); } });
+const panelCfg = PanelConfiguracion.conecta({ panel: $("config"), boton: $("btnCfg") });
 const vista = () => {
   $("resumen").textContent = $("caso").selectedOptions[0].textContent+" · "+$("tono").value+" · hasta "+$("dur").value+" min"+(elementos().length?" · orden aleatorio":"");
   const el=elementos(), p=$("protocolo").value.trim();
@@ -1736,7 +1890,6 @@ $("demo").onclick=()=>{
 };
 
 cargaCaso("atencion");
-alternar(false);
 
 // Archivos de texto locales: se leen en el navegador y se añaden a «Datos adicionales»
 $("cargar").onclick = () => $("fich").click();
@@ -2204,7 +2357,7 @@ async function iniciarLocal(){
 }
 aplicaProveedor();
 $("consent").onchange=e=>{ if(!activo&&!abriendo) $("ini").disabled=!e.target.checked; };
-$("ini").onclick=iniciar; $("fin").onclick=()=>parar("Entrevista finalizada.",null,"cerrada_manualmente");
+$("ini").onclick=()=>{ alternar(false); return iniciar(); }; $("fin").onclick=()=>parar("Entrevista finalizada.",null,"cerrada_manualmente");
 window.addEventListener("pagehide",()=>{if(activo||abriendo||registro&&!registro.datos.fin) parar("Entrevista interrumpida al salir.");});
 $("desc").onclick=()=>descarga(nombreRegistro()+"-original.txt",(ordenAsignado ? "Orden asignado: "+ordenAsignado.join(" → ")+"\n\n" : "")+trozos.map(x=>"["+mmss(x.t)+"] "+(x.quien==="IA"?"Asistente":"Persona")+": "+x.texto).join("\n\n")+"\n"+($("faltas").value.trim() ? "\nDATOS QUE LA PERSONA ECHÓ EN FALTA (detección automática; revisar):\n"+(faltasReg.length ? faltasReg.map(t=>"- "+t).join("\n") : "- ninguno detectado")+"\n" : "")+($("dudosas").value.trim() ? "\nRESPUESTAS DUDOSAS O INCOHERENTES (detección automática; el investigador decide su exclusión):\n"+(dudReg.length ? dudReg.map(x=>"- ["+mmss(x.t)+"] "+x.et+": "+x.r).join("\n") : "- ninguna detectada")+"\n" : ""),"text/plain;charset=utf-8");
 </script>
