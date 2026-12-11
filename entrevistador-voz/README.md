@@ -14,6 +14,16 @@ Módulo independiente de Live Lab: una sola página (`entrevistador.html`) que s
 
 **Proveedor local (Ollama):** se selecciona «Ollama» en Configuración → Proveedor. El texto se ejecuta en el propio equipo; la voz usa el reconocimiento y la síntesis del navegador o servidores locales compatibles con OpenAI. Entrevista por turnos, sin interrupción. Configure `OLLAMA_ORIGINS` con el origen de la página. Con el reconocimiento de Chrome el audio lo procesa Google; para un modo íntegramente local use un STT local. Tras editar `local-ollama.js` o `cuota.js`, ejecute `node scripts/sincroniza.mjs`.
 
+### Base documental opcional (Gemini Live y Ollama)
+
+1. Abra **Configurar → Base documental (opcional)**. El bloque está justo debajo de **Datos adicionales**, y se usa con cualquiera de los dos motores.
+2. Cargue un archivo **Markdown (.md)** o **HTML (.html)** en UTF-8. Compruebe la vista previa del texto extraído. Se admite un solo archivo de hasta 256 KiB y 8.000 caracteres útiles; los que superen el límite se rechazan, no se recortan. No se ejecuta el HTML ni se abren sus enlaces, imágenes o recursos.
+3. Marque **Usar como base documental en la próxima entrevista** y compruebe el motor en el aviso antes de iniciar. El documento se usa solo para responder preguntas pertinentes; no cambia el protocolo del entrevistador. No hay búsqueda en Internet. Si falta un dato, el entrevistador recibe la instrucción de decir que no consta, en lugar de inventarlo.
+
+**Para comparar:** con el mismo documento cargado, haga una entrevista sin marcar la casilla y otra marcándola. Por ejemplo, use un archivo con «El servicio empieza a las 09:00» y pregunte por el horario en las dos. Si no carga un archivo o no marca la casilla, el documento no se usa y se mantienen el guion y los datos adicionales de siempre. Cargar otro archivo, cambiar de proveedor o finalizar una entrevista desactiva la casilla. Para modificarla durante una entrevista, finalice y comience otra. **Quitar documento** borra la copia de esta pestaña.
+
+Con **Gemini Live**, si activa el uso, el texto extraído se incluye en la configuración de conversación que recibe Google. Con **Ollama**, se incluye en el contexto del chat local configurado. No se envía el archivo original a ninguno de los dos motores. Si la voz de síntesis es en línea, su proveedor puede recibir la respuesta del entrevistador, incluso si contiene un dato del documento. mediaVOZ no guarda el documento en disco ni lo exporta con el JSON de configuración. La ficha de investigación solo anota si estaba activado, el formato y la longitud, sin nombre ni texto. La base no se adjunta a peticiones de informes o palabras clave; si una respuesta menciona un dato, este sí puede formar parte de la transcripción.
+
 ### Informes y cierre de la sesión
 
 Cada informe se genera sobre una copia de la transcripción en ese momento; si la entrevista sigue en curso, la descarga indica que el corte es parcial. Al iniciar otra entrevista se invalida el informe anterior. Una cita comprobada debe coincidir con un solo turno de la persona y muestra su marca de tiempo; eso no sustituye la revisión del audio. La conversación sigue siendo transitoria: descargue lo que necesite antes de iniciar otra.
