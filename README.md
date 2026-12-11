@@ -208,3 +208,5 @@ Prototipo · Datos y empresas ficticios en las demostraciones · Antes de realiz
 </div>
 
 Las [opciones de investigación del entrevistador](entrevistador-voz/README.md#opciones-de-investigación) incluyen grabación opcional del micrófono, turno manual y ficha de sesión.
+
+El entrevistador permite cargar una [base documental Markdown o HTML](entrevistador-voz/README.md#base-documental-opcional-gemini-live-y-ollama) para Gemini Live u Ollama. El archivo queda desactivado hasta que se marca su uso para la próxima entrevista.
