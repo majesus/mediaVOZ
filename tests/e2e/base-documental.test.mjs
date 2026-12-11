@@ -34,7 +34,10 @@ async function abrir(t){
   const p=await c.newPage();p.setDefaultTimeout(8000);await p.goto(srv.url+"/entrevistador-voz/entrevistador.html");
   return {p,mensajes,peticiones,recursos:()=>recursos};
 }
-const config=async p=>{await p.click("#btnCfg");};
+const config=async p=>{
+  const cerrar=p.locator("#config .config-close");
+  await (await cerrar.isVisible()?cerrar:p.locator("#btnCfg")).click();
+};
 const espera=async(p,re)=>p.waitForFunction(s=>new RegExp(s).test(document.querySelector("#resultadoBase").textContent),re);
 const texto=async p=>p.evaluate(()=>sockets.at(-1).sent.find(x=>x.setup).setup.systemInstruction.parts[0].text);
 const empieza=async(p,gemini=true)=>{
