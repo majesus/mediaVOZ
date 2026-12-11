@@ -207,7 +207,9 @@ function motor(o){
   const W=o.ventana||root, fetchImpl=o.fetchImpl||undefined;
   let vivo=false, abort=null, historial=[], voz=Promise.resolve(), pendientes=0, escuchando=false;
   let reconoc=null, temporizador=null, finales="", vad=null;
-  const ciclo=new AbortController();
+  const ciclo=new AbortController(), manual=o.modoTurno==="manual";
+  let faseManual="espera";
+  const fase=t=>{faseManual=t;if(manual&&o.alFaseManual)o.alFaseManual(t);};
   const audio=new Set();
   const M={get hablando(){ return pendientes>0; },get pensando(){ return !!abort; },cerrando:false};
   const estado=t=>{ if(o.alEstado) o.alEstado(t); };
@@ -245,7 +247,7 @@ function motor(o){
   function detenEscucha(){
     escuchando=false; clearTimeout(temporizador); temporizador=null;
     if(reconoc){ const r=reconoc; reconoc=null; r.onend=r.onerror=r.onresult=null; try{ r.abort(); }catch(e){} }
-    if(vad){ clearInterval(vad.h); try{ if(vad.rec&&vad.rec.state!=="inactive"){ vad.rec.onstop=null; vad.rec.stop(); } }catch(e){} try{ vad.ctx.close(); }catch(e){} vad=null; }
+    if(vad){ clearInterval(vad.h); try{ if(vad.rec){ vad.rec.onstop=null; if(vad.rec.state!=="inactive") vad.rec.stop(); } }catch(e){} try{ vad.ctx?.close().catch(()=>{}); }catch(e){} vad=null; }
     finales="";
   }
   function entrega(texto){
@@ -264,46 +266,84 @@ function motor(o){
       for(let i=e.resultIndex;i<e.results.length;i++){ const x=e.results[i]; if(x.isFinal) finales+=x[0].transcript+" "; else parcial+=x[0].transcript; }
       if(o.alParcial) o.alParcial((finales+parcial).trim());
       if(o.alVoz) o.alVoz();
-      clearTimeout(temporizador);
-      if(finales.trim()&&!parcial) temporizador=setTimeout(()=>entrega(finales),cfg.pausaMs);
+      if(!manual) clearTimeout(temporizador);
+      if(!manual&&finales.trim()&&!parcial) temporizador=setTimeout(()=>entrega(finales),cfg.pausaMs);
     };
     r.onerror=e=>{
       if(e.error==="no-speech"||e.error==="aborted") return;
       if(o.alError) o.alError(new Error(e.error==="not-allowed"?"El navegador no permite el micrófono.":"Error del reconocimiento de voz: "+e.error));
     };
-    r.onend=()=>{ if(vivo&&escuchando&&reconoc===r){ try{ r.start(); }catch(e){} } };
-    r.start();
+    r.onend=()=>{ if(vivo&&escuchando&&reconoc===r){
+      if(manual&&faseManual==="procesando"){ if(!finales.trim()) o.alIncidencia?.("turno_sin_transcripcion"); entrega(finales); }
+      else try{ r.start(); }catch(e){ if(manual){ o.alError?.(e); detenEscucha(); escucha(); } }
+    } };
+    r.start(); if(manual) fase("abierto");
   }
   async function transcribeHttp(blob){
-    const f=new W.FormData(); f.append("file",blob,"turno.webm"); f.append("model",cfg.sttModelo); f.append("language","es"); f.append("response_format","json"); f.append("temperature","0");
+    const f=new W.FormData(); const tipo=blob.type.split(";")[0]; f.append("file",blob,"turno."+(tipo.includes("mp4")?"m4a":tipo.includes("ogg")?"ogg":"webm")); f.append("model",cfg.sttModelo); f.append("language","es"); f.append("response_format","json"); f.append("temperature","0");
     const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.sttUrl)+"/audio/transcriptions",{method:"POST",body:f,signal:AbortSignal.any([ciclo.signal,AbortSignal.timeout(30000)])});
     if(!r.ok) throw new Error("El servidor de transcripción respondió HTTP "+r.status+".");
     return String((await r.json()).text||"").trim();
   }
+  function grabaHttp(V,stream){
+    V.trozos=[]; const rec=V.rec=new W.MediaRecorder(stream);
+    rec.ondataavailable=e=>{if(e.data.size) V.trozos.push(e.data);};
+    rec.onerror=()=>{if(vivo&&vad===V){
+      o.alError?.(new Error("No se pudo grabar el turno del micrófono.")); detenEscucha(); escucha();
+    }};
+    rec.onstop=async()=>{
+      if(!vivo||vad!==V) return;
+      const b=new Blob(V.trozos,{type:rec.mimeType||"audio/webm"});
+      try{
+        const txt=b.size?await transcribeHttp(b):"";
+        if(vivo&&vad===V){ if(!txt) o.alIncidencia?.("turno_sin_transcripcion"); entrega(txt); }
+      }catch(e){ if(vivo&&vad===V){ o.alError?.(e); detenEscucha(); escucha(); } }
+    };
+    rec.start(1000);
+  }
   async function escuchaHttp(){
-    const stream=await o.obtenStream(); if(!vivo||!escuchando) return; const ctx=new W.AudioContext(), an=ctx.createAnalyser(); an.fftSize=1024;
+    const stream=await o.obtenStream(); if(!vivo||!escuchando) return;
+    if(manual){const V=vad={rec:null,h:0,trozos:[]};grabaHttp(V,stream);fase("abierto");return;}
+    const ctx=new W.AudioContext(), an=ctx.createAnalyser(); an.fftSize=1024;
     ctx.createMediaStreamSource(stream).connect(an);
     const datos=new Float32Array(an.fftSize); const V={ctx,rec:null,h:0,ultima:0,trozos:[]}; vad=V;
     V.h=setInterval(()=>{
       an.getFloatTimeDomainData(datos); let q=0; for(const x of datos) q+=x*x; const rms=Math.sqrt(q/datos.length), t=Date.now();
       if(rms>0.02){ V.ultima=t; if(o.alVoz) o.alVoz();
-        if(!V.rec){ V.trozos=[]; const rec=V.rec=new W.MediaRecorder(stream); rec.ondataavailable=e=>V.trozos.push(e.data);
-          rec.onstop=async()=>{ const b=new Blob(V.trozos,{type:rec.mimeType||"audio/webm"}); try{ const txt=await transcribeHttp(b); if(vivo&&vad===V) entrega(txt); }catch(e){ if(vivo&&o.alError) o.alError(e); if(vivo&&vad===V){ detenEscucha(); escucha(); } } };
-          rec.start(); } }
+        if(!V.rec) try{grabaHttp(V,stream);}catch(e){o.alError?.(e);detenEscucha();}
+      }
       else if(V.rec&&V.rec.state==="recording"&&t-V.ultima>cfg.pausaMs){ clearInterval(V.h); V.rec.stop(); }
     },100);
   }
   function escucha(){
     if(!vivo) return;
-    escuchando=true; estado("Escuchando…");
-    try{ if(cfg.stt==="http") void escuchaHttp().catch(e=>{ if(o.alError) o.alError(e); }); else escuchaNavegador(); }
-    catch(e){ if(o.alError) o.alError(e); }
+    if(manual){ fase("listo"); estado("Pulse «Empezar a hablar» cuando esté listo."); return; }
+    comienzaEscucha();
   }
+  function comienzaEscucha(){
+    escuchando=true; estado("Escuchando…");
+    const error=e=>{if(!vivo) return; o.alError?.(e); detenEscucha();if(manual) escucha();};
+    try{ if(cfg.stt==="http") void escuchaHttp().catch(error); else escuchaNavegador(); }
+    catch(e){ error(e); }
+  }
+  M.abreTurno=()=>{if(!vivo||!manual||faseManual!=="listo")return;fase("espera");comienzaEscucha();};
+  M.cierraTurno=()=>{
+    if(!vivo||!manual||faseManual!=="abierto") return;
+    fase("procesando"); estado("Transcribiendo el turno…");
+    try{
+      if(vad?.rec?.state==="recording") vad.rec.stop();
+      else if(reconoc){
+        reconoc.stop();
+        // La API puede tardar en entregar el último resultado definitivo.
+        if(faseManual==="procesando") temporizador=setTimeout(()=>{if(faseManual==="procesando"){o.alIncidencia?.("fin_reconocimiento_sin_confirmar");entrega(finales);}},3000);
+      }else entrega("");
+    }catch(e){o.alError?.(e);detenEscucha();escucha();}
+  };
 
   /* ── Turno del asistente ── */
   async function responde(contenido){
     if(!vivo) return;
-    detenEscucha();
+    detenEscucha(); fase("espera");
     historial.push({role:"user",content:contenido});
     const ac=abort=new AbortController(); estado("El asistente piensa…");
     let buf="", total="";
@@ -330,7 +370,7 @@ function motor(o){
   M.inicia=texto=>{ vivo=true; historial=[]; return responde(texto||"Inicia la entrevista."); };
   M.aviso=texto=>responde(texto);
   M.detiene=()=>{
-    vivo=false; ciclo.abort(); if(abort) abort.abort(); detenEscucha();
+    vivo=false; fase("espera"); ciclo.abort(); if(abort) abort.abort(); detenEscucha();
     for(const a of audio){ if(a.fuente) try{ a.fuente.stop(); }catch(e){} a.resuelve?.(); a.ctx.close().catch(()=>{}); }
     audio.clear();
     try{ W.speechSynthesis&&W.speechSynthesis.cancel(); }catch(e){}

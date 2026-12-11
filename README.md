@@ -19,10 +19,10 @@ Seminario *Inteligencia artificial en los negocios* · Universidad de Sevilla
 
 ## Garantías de privacidad y seguridad
 
-> **Live Lab es un simulador con fines docentes.** No dispone de servidor propio y **no almacena la clave API, las conversaciones, las transcripciones ni las entrevistas**.
+> **Live Lab es un simulador con fines docentes.** No dispone de servidor propio y **no almacena en un servidor la clave API, las conversaciones, las transcripciones ni las entrevistas**.
 >
 > - La clave permanece únicamente en la memoria de la pestaña mientras se utiliza y se elimina al finalizar la sesión. No se escribe en ningún archivo, *cookie* ni almacenamiento del navegador.
-> - La conversación existe solo en la pestaña abierta: si se cierra o se recarga, desaparece. Solo se conserva si la persona usuaria pulsa **Descargar TXT**.
+> - La conversación existe solo en la pestaña abierta: si se cierra o se recarga, desaparece. Solo queda una copia persistente si la persona usuaria la descarga. El entrevistador permite autorizar por separado una grabación temporal del micrófono, que se queda en la pestaña.
 > - Lo único que se guarda, en el propio navegador, son las **operaciones ficticias** de las demostraciones (por ejemplo, la reserva de unos auriculares inventados o una cita en una clínica imaginaria), con el fin de mostrarlas en una tabla y exportarlas a CSV. Se eliminan con **Vaciar base**.
 > - Todas las empresas, productos, pedidos y agendas son **ficticios**.
 
@@ -206,3 +206,5 @@ Las pruebas de navegador simulan el WebSocket y el punto de acceso de tokens de 
 Prototipo · Datos y empresas ficticios en las demostraciones · Antes de realizar entrevistas con personas reales, debe leerse la [política de privacidad](privacidad.html)
 
 </div>
+
+Las [opciones de investigación del entrevistador](entrevistador-voz/README.md#opciones-de-investigación) incluyen grabación opcional del micrófono, turno manual y ficha de sesión.
