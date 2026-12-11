@@ -145,3 +145,23 @@ test("botones de configuración del mismo ancho, con margen, también con Ollama
     } finally { await c.close(); }
   }
 });
+
+test("la portada iguala los dos accesos en móvil sin ocupar todo el ancho", async () => {
+  for (const width of [320, 390, 540]) {
+    const p = await nav.newPage({ viewport:{ width, height:740 }, isMobile:true, hasTouch:true });
+    try {
+      await p.goto(srv.url + "/");
+      const items = p.locator(".cta .btn");
+      assert.equal(await items.count(),2);
+      const [a,b] = await items.evaluateAll(links=>links.map(e=>{
+        const r=e.getBoundingClientRect();
+        const c=e.parentElement.getBoundingClientRect();
+        return [r.left,r.right,r.top,r.bottom,c.right-r.right,e.scrollWidth-e.clientWidth];
+      }));
+      cerca(a[0],b[0]); cerca(a[1],b[1]);
+      assert.ok(b[2]>a[3] && a[4]>=15 && a[5]<=1 && b[5]<=1);
+      assert.equal(await items.nth(0).getAttribute("href"),"entrevistador-voz/entrevistador.html");
+      assert.equal(await items.nth(1).getAttribute("href"),"piloto-empresas.html");
+    } finally { await p.close(); }
+  }
+});

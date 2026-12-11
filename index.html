@@ -37,6 +37,20 @@ ul.l{padding-left:1.1rem;margin:.5em 0}ul.l li{margin:.35em 0}
 table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;border-top:1px solid var(--line);padding:12px 12px 12px 0;vertical-align:top}th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
 td:first-child{font-weight:700;white-space:nowrap}
 @media(max-width:640px){nav a:not(:last-child){display:none}td:first-child{white-space:normal}.hero{padding:56px 0 48px}.wave{overflow:hidden}}
+@media(max-width:640px){
+  .cta{flex-flow:column nowrap;align-items:flex-start}
+  .cta .btn{
+    box-sizing:border-box;
+    display:grid;
+    place-items:center;
+    inline-size:17rem;
+    max-inline-size:calc(100% - 1rem);
+    min-block-size:44px;
+    text-align:center;
+    overflow-wrap:anywhere;
+  }
+}
+
 footer{border-top:1px solid var(--ink);padding:32px 0 56px;font-size:13px;color:var(--mut)}footer .w{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 </style></head><body>
 <header><div class="w"><a class="brand" href="#">media<i>VOZ</i></a><nav aria-label="Principal"><a href="#producto">Producto</a><a href="#diferencial">Diferencial</a><a href="#estado">Estado</a><a href="#ruta">Hoja de ruta</a><a href="privacidad.html">Privacidad</a></nav></div></header>
