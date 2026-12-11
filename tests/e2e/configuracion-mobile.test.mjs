@@ -109,3 +109,59 @@ test("Live Lab lleva a la clave dentro del panel al iniciar sin credencial en m�
     assert.equal(await p.isVisible("#config"), false);
   } finally { await p.close(); }
 });
+
+test("botones de configuración del mismo ancho, con margen, también con Ollama y ampliación", async () => {
+  for (const width of [320, 390, 540]) {
+    const c = await nav.newContext({ viewport:{ width, height:740 }, isMobile:true, hasTouch:true, reducedMotion:"reduce" });
+    try {
+      for (const { href, boton } of modos) {
+        const p = await c.newPage();
+        await p.goto(srv.url + href);
+        await p.click(boton);
+        const acciones = p.locator("#config .config-body button:visible");
+        for (const proveedor of ["google", "ollama"]) {
+          await p.selectOption("#prov", proveedor);
+          assert.ok(await acciones.count() >= 2);
+          const medidas = await acciones.evaluateAll(els=>els.map(e=>{
+            const r=e.getBoundingClientRect();
+            const p=e.closest(".config-body").getBoundingClientRect();
+            return [r.width, r.height, p.right-r.right, e.scrollWidth-e.clientWidth];
+          }));
+          for (const [ancho, alto, margen, desborde] of medidas) {
+            cerca(ancho, 224);
+            assert.ok(alto >= 44 && margen >= 45 && desborde <= 1, JSON.stringify(medidas));
+          }
+        }
+        if (href.includes("entrevistador")) {
+          const caja = await Promise.all(["#cargar", "#gcfg", "#lcfg"].map(id=>p.locator(id).boundingBox()));
+          cerca(caja[0].x,caja[1].x);
+          cerca(caja[1].x,caja[2].x);
+          assert.ok(caja[0].y+caja[0].height < caja[1].y && caja[1].y+caja[1].height < caja[2].y);
+        }
+        await p.addStyleTag({content:"html {font-size: 24px}"});
+        assert.ok(await p.locator("#config").evaluate(e=>e.scrollWidth <= e.clientWidth));
+        await p.close();
+      }
+    } finally { await c.close(); }
+  }
+});
+
+test("la portada iguala los dos accesos en móvil sin ocupar todo el ancho", async () => {
+  for (const width of [320, 390, 540]) {
+    const p = await nav.newPage({ viewport:{ width, height:740 }, isMobile:true, hasTouch:true });
+    try {
+      await p.goto(srv.url + "/");
+      const items = p.locator(".cta .btn");
+      assert.equal(await items.count(),2);
+      const [a,b] = await items.evaluateAll(links=>links.map(e=>{
+        const r=e.getBoundingClientRect();
+        const c=e.parentElement.getBoundingClientRect();
+        return [r.left,r.right,r.top,r.bottom,c.right-r.right,e.scrollWidth-e.clientWidth];
+      }));
+      cerca(a[0],b[0]); cerca(a[1],b[1]);
+      assert.ok(b[2]>a[3] && a[4]>=15 && a[5]<=1 && b[5]<=1);
+      assert.equal(await items.nth(0).getAttribute("href"),"entrevistador-voz/entrevistador.html");
+      assert.equal(await items.nth(1).getAttribute("href"),"piloto-empresas.html");
+    } finally { await p.close(); }
+  }
+});

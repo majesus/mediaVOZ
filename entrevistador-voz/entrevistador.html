@@ -192,6 +192,26 @@ html:has(dialog.config-drawer:modal) { overflow: hidden; }
   }
   #config .config-head h2 { font-size: clamp(22px, 6.5vw, 28px); }
   #config .fila { grid-template-columns: minmax(0, 1fr) !important; gap: 0; }
+  /* Botones de acción: una medida común, sin estirarlos como los campos. */
+  #config .config-body button {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 14rem;
+    max-inline-size: calc(100% - 1rem);
+    min-block-size: 44px;
+    justify-self: start;
+    flex: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  #config .config-body :is(.acciones, .fila2, .protocol-toolbar) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  #config .config-body .fila2 > div { flex: none; width: 100%; }
+  #config .config-body fieldset { min-inline-size: 0; }
+
   #config :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
     font-size: 16px;
     min-height: 44px;
