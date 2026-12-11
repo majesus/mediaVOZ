@@ -104,11 +104,35 @@
   <label for="clave" id="lblClave">Clave API de Gemini <small>(solo se usa en esta pestaña; no se guarda)</small></label>
   <input id="clave" type="password" autocomplete="off" placeholder="AIza…">
   <label class="consent" style="display:flex;gap:.6rem;align-items:flex-start;margin:1rem 0 0;font-weight:400"><input type="checkbox" id="consent" style="margin-top:.25rem"><span>Confirmo que la persona entrevistada ha sido informada de la finalidad, de que conversa con una IA y de que su voz y su texto se procesan <span id="consDest">en Google (Gemini)</span>, y ha dado su consentimiento. <a href="../privacidad.html" target="_blank" rel="noopener">Privacidad y RGPD</a>.</span></label>
+  <details id="ajustesEstudio" style="margin-top:1rem">
+    <summary>Opciones de investigación</summary>
+    <div class="fila2">
+      <label for="modoTurno">Entrega del turno<select id="modoTurno"><option value="auto" selected>Automática, por pausa</option><option value="hibrido">Automática con botón</option><option value="manual">Manual, con botón</option></select></label>
+      <label for="versionGuion">Versión del guion (opcional)<input id="versionGuion" type="text" maxlength="80" placeholder="p. ej., yogures-v3"></label>
+    </div>
+    <label class="consent" style="display:flex;gap:.6rem;font-weight:400"><input type="checkbox" id="consentAudio"><span>La persona autoriza específicamente que se grabe su micrófono para cotejar la transcripción. La grabación queda en esta pestaña hasta que se descargue o descarte.</span></label>
+    <p class="small">La grabación no se envía al proveedor ni incluye una pista separada de la voz de la IA. No cambia dónde se procesa la entrevista en directo. Al recargar o iniciar otra sesión se pierden los datos no descargados.</p>
+  </details>
   <div class="acciones"><button id="ini" disabled title="Marque la confirmación de consentimiento">Iniciar entrevista</button><button class="sec" id="fin" disabled>Finalizar</button><button class="sec" id="desc" disabled>Descargar transcripción</button><button class="sec" id="csv" disabled>Descargar CSV</button><button class="sec" id="irInf" disabled>Informe ↓</button><button class="sec" id="demo" type="button" title="Carga una conversación escrita a mano para probar el informe sin micrófono">Conversación de ejemplo</button></div>
+  <div id="zonaTurno" class="acciones" hidden><button type="button" class="sec" id="turnoManual" disabled>Empezar a hablar</button><span id="estadoTurno" class="small" role="status"></span></div>
   <p id="estado" style="margin-top:1rem"><i id="punto"></i><span id="txtEstado">En espera.</span><span id="reloj" style="margin-left:auto">00:00</span></p>
   <div id="ondasBox"><div id="ondas"></div><p id="ondasTxt" role="status" aria-live="polite"></p></div>
   <div id="log"><p class="vacio">Aquí aparecerá la conversación.</p></div>
   <div id="falt" class="small"></div>
+  <details id="archivoEstudio" hidden>
+    <summary>Archivo de la entrevista</summary>
+    <p id="estadoAudioLocal" class="small" role="status"></p>
+    <div class="acciones">
+      <button id="descAudioLocal" type="button" class="sec" disabled>Descargar micrófono</button>
+      <button id="descartaAudio" type="button" class="sec" disabled>Descartar audio</button>
+      <button id="descFicha" type="button" class="sec" disabled>Descargar ficha (.json)</button>
+      <button id="editaRevision" type="button" class="sec" disabled>Preparar revisión</button>
+    </div>
+    <div id="cajaRevision" hidden><label for="revisionTexto">Transcripción revisada (copia separada del original)</label>
+      <textarea id="revisionTexto" rows="8" spellcheck="false" autocomplete="off"></textarea><button type="button" class="sec" id="descRevision">Descargar revisión (.txt)</button>
+    </div>
+    <p class="small">La ficha no guarda la clave, el guion ni las respuestas. El TXT y el CSV originales permanecen sin editar. Los archivos descargados quedan bajo su custodia.</p>
+  </details>
   <section id="informe" hidden aria-label="Informe de la entrevista">
     <h2 style="font-size:1.15rem">Informe de la entrevista</h2>
     <p class="aviso">Generado automáticamente a partir de la transcripción. Las citas se comprueban contra el texto; revise el contenido antes de usarlo. <span id="infDest">Al generarlo, la transcripción se envía a Google.</span></p>
@@ -246,6 +270,128 @@
   <div class="pie"><button type="button" class="sec" id="ayCierra2">Cerrar</button></div>
 </dialog>
 
+<script>
+/* ---- Turno híbrido; copia de turno-hibrido.js ---- */
+/* Fronteras de turno explícitas para Gemini Live en el modo híbrido.
+   Analiza PCM mono de 16 kHz. Solo envía audio después de abrir la actividad;
+   conserva 180 ms de prefijo y permite cerrarla por silencio o por botón. */
+(function(root){
+"use strict";
+const piso={quiet:.006,normal:.008,loud:.012};
+function crea({pausaMs=900,maxTurnoMs=40000,entorno="normal",alAbrir,alAudio,alCerrar}){
+  const minimo=piso[entorno]??piso.normal;
+  const pausa=Math.max(150,Number(pausaMs)||900),maxTurno=Math.max(pausa,Number(maxTurnoMs)||40000);
+  let prefijo=[],prevMs=0,abierto=false,vozMs=0,callado=0,transcurrido=0,ruido=minimo/4;
+  function reinicia(){
+    prefijo=[];prevMs=0;abierto=false;vozMs=callado=transcurrido=0;
+  }
+  function cierra(motivo="boton"){
+    if(!abierto)return false;
+    reinicia();alCerrar(motivo);return true;
+  }
+  function procesa(buffer){
+    const v=new Int16Array(buffer);if(!v.length)return;
+    const ms=v.length/16;
+    let q=0;for(const x of v){const y=x/32768;q+=y*y;}
+    const nivel=Math.sqrt(q/v.length),limite=Math.max(minimo,ruido*2.7),voz=nivel>(abierto?limite*.8:limite);
+    if(!abierto){
+      if(!voz) ruido=.96*ruido+.04*nivel;
+      prefijo.push({buffer,ms});prevMs+=ms;
+      while(prevMs-prefijo[0].ms>=180) prevMs-=prefijo.shift().ms;
+      vozMs=voz?vozMs+ms:0;
+      if(vozMs<60)return;
+      if(alAbrir()===false){reinicia();return;}
+      abierto=true;transcurrido=prevMs;
+      for(const p of prefijo)alAudio(p.buffer);
+      prefijo=[];prevMs=0;return;
+    }
+    alAudio(buffer);transcurrido+=ms;callado=voz?0:callado+ms;
+    if(callado>=pausa)cierra("pausa");
+    else if(transcurrido>=maxTurno)cierra("limite");
+  }
+  return {procesa,cierra,reinicia,get abierto(){return abierto;}};
+}
+root.TurnoHibrido={crea};
+})(typeof window!=="undefined"?window:globalThis);
+</script>
+<script>
+/* ---- Registro en memoria; copia de investigacion.js ---- */
+/* Registro de investigación en memoria: no persiste ni transmite datos. */
+(function(root){
+"use strict";
+const LIMITE=64*1024*1024;
+function ficha({id,caso,version,proveedor,modelo,voz,transcripcion,modo,grabar,configuracion}, ahora=()=>new Date()){
+  const creada=ahora();
+  const datos={esquema:"mediaVOZ.ficha/1",id,caso,
+    guion:{version:version||null,sha256:null},ordenAsignado:null,
+    motores:{proveedor,conversacion:modelo,voz,transcripcion,informe:null},
+    modoTurno:modo,configuracion,creada:creada.toISOString(),inicio:null,fin:null,duracionMs:null,estado:"preparando",
+    audio:{solicitado:!!grabar,consentimientoEspecifico:!!grabar,canal:"micrófono",inicio:null,fin:null,desfaseRespectoEntrevistaMs:null,estado:grabar?"pendiente":"no_solicitado",tipo:null,bytes:0},
+    incidencias:[],fragmentosOmitidosPorRed:0};
+  const ms=()=>Math.max(0,ahora().getTime()-creada.getTime());
+  return {
+    datos,
+    inicio(){if(datos.estado!=="preparando") return; datos.inicio=ahora().toISOString(); datos.estado="en_curso";},
+    evento(tipo,detalle){datos.incidencias.push({msDesdePreparacion:ms(),tipo,...(detalle?{detalle}:{})});},
+    termina(estado){
+      if(datos.fin) return;
+      const t=ahora();datos.fin=t.toISOString();datos.estado=estado;
+      datos.duracionMs=datos.inicio?Math.max(0,t.getTime()-Date.parse(datos.inicio)):null;
+    },
+    exporta(){return JSON.stringify(datos,null,2)+"\n";}
+  };
+}
+async function huella(guion){
+  const c=root.crypto;
+  if(!c?.subtle) return null;
+  try{const b=await c.subtle.digest("SHA-256",new TextEncoder().encode(guion));return Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("");}
+  catch{return null;}
+}
+function grabador({stream,registro,env=root,tope=LIMITE,ahora=()=>new Date(),alActualizar=()=>{}}){
+  const a=registro.datos.audio;
+  let rec, partes=[], n=0, blob=null, detenido=false, desechado=false, parcial=false, deteniendo=false, topeFin;
+  const notifica=()=>alActualizar(a,blob);
+  const cierra=()=>{
+    if(desechado||detenido) return; clearTimeout(topeFin); detenido=true; a.fin=ahora().toISOString();
+    a.tipo=rec?.mimeType||partes[0]?.type||null;
+    blob=n?new Blob(partes,{type:a.tipo||"application/octet-stream"}):null; a.bytes=blob?.size||0;
+    partes=[]; a.estado=blob?(parcial?"parcial":"listo"):"sin_audio";
+    notifica();
+  };
+  function para(){
+    if(!rec||detenido||deteniendo) return;
+    deteniendo=true;
+    if(!desechado){a.estado="cerrando";notifica();}
+    topeFin=setTimeout(()=>{if(!desechado){parcial=true;registro.evento("audio_sin_confirmacion_de_cierre");cierra();}},2500);
+    if(rec.state!=="inactive")try{rec.stop();}catch{parcial=true;cierra();}
+  }
+  try{
+    if(!a.solicitado) throw Error("No se solicitó la grabación.");
+    if(typeof env.MediaRecorder!=="function") throw Error("Este navegador no permite grabación local.");
+    rec=new env.MediaRecorder(stream);
+    rec.ondataavailable=({data})=>{
+      if(desechado||detenido||!data?.size) return;
+      if(n+data.size>tope){
+        if(!parcial) registro.evento("limite_audio_local","Grabación detenida por el límite de memoria.");
+        parcial=true; para();return;
+      }
+      partes.push(data); n+=data.size;
+    };
+    rec.onstop=cierra;
+    rec.onerror=()=>{parcial=true;registro.evento("error_audio_local","La grabación no terminó correctamente.");para();};
+    rec.start(1000);a.inicio=ahora().toISOString();
+    if(registro.datos.inicio) a.desfaseRespectoEntrevistaMs=Date.parse(a.inicio)-Date.parse(registro.datos.inicio);
+    a.estado="grabando";
+  }catch(e){a.estado="no_disponible"; registro.evento("audio_local_no_disponible",e.message);}
+  notifica();
+  return {para, elimina(){
+    desechado=true;para();clearTimeout(topeFin);partes=[];blob=null;a.bytes=0;a.estado="descartado";
+    a.fin??=ahora().toISOString();registro.evento("audio_local_descartado");notifica();
+  }, get audio(){return blob;}};
+}
+root.Investigacion={ficha,huella,grabador};
+})(typeof window!=="undefined"?window:globalThis);
+</script>
 <script>
 /* ---- Módulo de informe .md/.html (diseño suizo); copia de informe-swiss.js ---- */
 /* Informe de conversación en Markdown y HTML (diseño suizo clásico).
@@ -1012,7 +1158,9 @@ function motor(o){
   const W=o.ventana||root, fetchImpl=o.fetchImpl||undefined;
   let vivo=false, abort=null, historial=[], voz=Promise.resolve(), pendientes=0, escuchando=false;
   let reconoc=null, temporizador=null, finales="", vad=null;
-  const ciclo=new AbortController();
+  const ciclo=new AbortController(), manual=o.modoTurno==="manual", hibrido=o.modoTurno==="hibrido", conBoton=manual||hibrido;
+  let faseManual="espera";
+  const fase=t=>{faseManual=t;if(conBoton&&o.alFaseManual)o.alFaseManual(t);};
   const audio=new Set();
   const M={get hablando(){ return pendientes>0; },get pensando(){ return !!abort; },cerrando:false};
   const estado=t=>{ if(o.alEstado) o.alEstado(t); };
@@ -1050,7 +1198,7 @@ function motor(o){
   function detenEscucha(){
     escuchando=false; clearTimeout(temporizador); temporizador=null;
     if(reconoc){ const r=reconoc; reconoc=null; r.onend=r.onerror=r.onresult=null; try{ r.abort(); }catch(e){} }
-    if(vad){ clearInterval(vad.h); try{ if(vad.rec&&vad.rec.state!=="inactive"){ vad.rec.onstop=null; vad.rec.stop(); } }catch(e){} try{ vad.ctx.close(); }catch(e){} vad=null; }
+    if(vad){ clearInterval(vad.h); try{ if(vad.rec){ vad.rec.onstop=null; if(vad.rec.state!=="inactive") vad.rec.stop(); } }catch(e){} try{ vad.ctx?.close().catch(()=>{}); }catch(e){} vad=null; }
     finales="";
   }
   function entrega(texto){
@@ -1069,46 +1217,89 @@ function motor(o){
       for(let i=e.resultIndex;i<e.results.length;i++){ const x=e.results[i]; if(x.isFinal) finales+=x[0].transcript+" "; else parcial+=x[0].transcript; }
       if(o.alParcial) o.alParcial((finales+parcial).trim());
       if(o.alVoz) o.alVoz();
-      clearTimeout(temporizador);
-      if(finales.trim()&&!parcial) temporizador=setTimeout(()=>entrega(finales),cfg.pausaMs);
+      if(hibrido&&faseManual==="listo"&&(finales.trim()||parcial.trim())) fase("abierto");
+      if(!manual&&faseManual!=="procesando"){
+        clearTimeout(temporizador);
+        if(finales.trim()&&!parcial) temporizador=setTimeout(()=>entrega(finales),cfg.pausaMs);
+      }
     };
     r.onerror=e=>{
       if(e.error==="no-speech"||e.error==="aborted") return;
       if(o.alError) o.alError(new Error(e.error==="not-allowed"?"El navegador no permite el micrófono.":"Error del reconocimiento de voz: "+e.error));
     };
-    r.onend=()=>{ if(vivo&&escuchando&&reconoc===r){ try{ r.start(); }catch(e){} } };
-    r.start();
+    r.onend=()=>{ if(vivo&&escuchando&&reconoc===r){
+      if(conBoton&&faseManual==="procesando"){ if(!finales.trim()) o.alIncidencia?.("turno_sin_transcripcion"); entrega(finales); }
+      else try{ r.start(); }catch(e){ if(conBoton){ o.alError?.(e); detenEscucha(); if(hibrido)fase("espera");else escucha(); } }
+    } };
+    r.start(); if(manual) fase("abierto");
   }
   async function transcribeHttp(blob){
-    const f=new W.FormData(); f.append("file",blob,"turno.webm"); f.append("model",cfg.sttModelo); f.append("language","es"); f.append("response_format","json"); f.append("temperature","0");
+    const f=new W.FormData(); const tipo=blob.type.split(";")[0]; f.append("file",blob,"turno."+(tipo.includes("mp4")?"m4a":tipo.includes("ogg")?"ogg":"webm")); f.append("model",cfg.sttModelo); f.append("language","es"); f.append("response_format","json"); f.append("temperature","0");
     const r=await (fetchImpl||W.fetch.bind(W))(urlLocal(cfg.sttUrl)+"/audio/transcriptions",{method:"POST",body:f,signal:AbortSignal.any([ciclo.signal,AbortSignal.timeout(30000)])});
     if(!r.ok) throw new Error("El servidor de transcripción respondió HTTP "+r.status+".");
     return String((await r.json()).text||"").trim();
   }
+  function grabaHttp(V,stream){
+    V.trozos=[]; const rec=V.rec=new W.MediaRecorder(stream);
+    rec.ondataavailable=e=>{if(e.data.size) V.trozos.push(e.data);};
+    rec.onerror=()=>{if(vivo&&vad===V){
+      o.alError?.(new Error("No se pudo grabar el turno del micrófono.")); detenEscucha(); escucha();
+    }};
+    rec.onstop=async()=>{
+      if(!vivo||vad!==V) return;
+      const b=new Blob(V.trozos,{type:rec.mimeType||"audio/webm"});
+      try{
+        const txt=b.size?await transcribeHttp(b):"";
+        if(vivo&&vad===V){ if(!txt) o.alIncidencia?.("turno_sin_transcripcion"); entrega(txt); }
+      }catch(e){ if(vivo&&vad===V){ o.alError?.(e); detenEscucha(); escucha(); } }
+    };
+    rec.start(1000);
+  }
   async function escuchaHttp(){
-    const stream=await o.obtenStream(); if(!vivo||!escuchando) return; const ctx=new W.AudioContext(), an=ctx.createAnalyser(); an.fftSize=1024;
+    const stream=await o.obtenStream(); if(!vivo||!escuchando) return;
+    if(manual){const V=vad={rec:null,h:0,trozos:[]};grabaHttp(V,stream);fase("abierto");return;}
+    const ctx=new W.AudioContext(), an=ctx.createAnalyser(); an.fftSize=1024;
     ctx.createMediaStreamSource(stream).connect(an);
     const datos=new Float32Array(an.fftSize); const V={ctx,rec:null,h:0,ultima:0,trozos:[]}; vad=V;
     V.h=setInterval(()=>{
       an.getFloatTimeDomainData(datos); let q=0; for(const x of datos) q+=x*x; const rms=Math.sqrt(q/datos.length), t=Date.now();
       if(rms>0.02){ V.ultima=t; if(o.alVoz) o.alVoz();
-        if(!V.rec){ V.trozos=[]; const rec=V.rec=new W.MediaRecorder(stream); rec.ondataavailable=e=>V.trozos.push(e.data);
-          rec.onstop=async()=>{ const b=new Blob(V.trozos,{type:rec.mimeType||"audio/webm"}); try{ const txt=await transcribeHttp(b); if(vivo&&vad===V) entrega(txt); }catch(e){ if(vivo&&o.alError) o.alError(e); if(vivo&&vad===V){ detenEscucha(); escucha(); } } };
-          rec.start(); } }
-      else if(V.rec&&V.rec.state==="recording"&&t-V.ultima>cfg.pausaMs){ clearInterval(V.h); V.rec.stop(); }
+        if(!V.rec) try{grabaHttp(V,stream);if(hibrido)fase("abierto");}catch(e){o.alError?.(e);detenEscucha();if(hibrido)fase("espera");}
+      }
+      else if(V.rec&&V.rec.state==="recording"&&t-V.ultima>cfg.pausaMs){ clearInterval(V.h); if(hibrido)fase("procesando"); V.rec.stop(); }
     },100);
   }
   function escucha(){
     if(!vivo) return;
-    escuchando=true; estado("Escuchando…");
-    try{ if(cfg.stt==="http") void escuchaHttp().catch(e=>{ if(o.alError) o.alError(e); }); else escuchaNavegador(); }
-    catch(e){ if(o.alError) o.alError(e); }
+    if(manual){ fase("listo"); estado("Pulse «Empezar a hablar» cuando esté listo."); return; }
+    if(hibrido) fase("listo");
+    comienzaEscucha();
   }
+  function comienzaEscucha(){
+    escuchando=true; estado("Escuchando…");
+    const error=e=>{if(!vivo) return; o.alError?.(e); detenEscucha();if(manual) escucha();else if(hibrido)fase("espera");};
+    try{ if(cfg.stt==="http") void escuchaHttp().catch(error); else escuchaNavegador(); }
+    catch(e){ error(e); }
+  }
+  M.abreTurno=()=>{if(!vivo||!manual||faseManual!=="listo")return;fase("espera");comienzaEscucha();};
+  M.cierraTurno=()=>{
+    if(!vivo||!conBoton||faseManual!=="abierto") return;
+    clearTimeout(temporizador); temporizador=null;
+    fase("procesando"); estado("Transcribiendo el turno…");
+    try{
+      if(vad?.rec?.state==="recording"){clearInterval(vad.h);vad.rec.stop();}
+      else if(reconoc){
+        reconoc.stop();
+        // La API puede tardar en entregar el último resultado definitivo.
+        if(faseManual==="procesando") temporizador=setTimeout(()=>{if(faseManual==="procesando"){o.alIncidencia?.("fin_reconocimiento_sin_confirmar");entrega(finales);}},3000);
+      }else entrega("");
+    }catch(e){o.alError?.(e);detenEscucha();escucha();}
+  };
 
   /* ── Turno del asistente ── */
   async function responde(contenido){
     if(!vivo) return;
-    detenEscucha();
+    detenEscucha(); fase("espera");
     historial.push({role:"user",content:contenido});
     const ac=abort=new AbortController(); estado("El asistente piensa…");
     let buf="", total="";
@@ -1135,7 +1326,7 @@ function motor(o){
   M.inicia=texto=>{ vivo=true; historial=[]; return responde(texto||"Inicia la entrevista."); };
   M.aviso=texto=>responde(texto);
   M.detiene=()=>{
-    vivo=false; ciclo.abort(); if(abort) abort.abort(); detenEscucha();
+    vivo=false; fase("espera"); ciclo.abort(); if(abort) abort.abort(); detenEscucha();
     for(const a of audio){ if(a.fuente) try{ a.fuente.stop(); }catch(e){} a.resuelve?.(); a.ctx.close().catch(()=>{}); }
     audio.clear();
     try{ W.speechSynthesis&&W.speechSynthesis.cancel(); }catch(e){}
@@ -1469,7 +1660,7 @@ function csvTranscripcion(){
   return "\ufeff"+f.join("\r\n")+"\r\n";
 }
 $("irInf").onclick=()=>{ const i=$("informe"); i.hidden=false; i.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"}); $("claveInf").focus({preventScroll:true}); };
-$("csv").onclick=()=>descarga("transcripcion.csv",csvTranscripcion(),"text/csv;charset=utf-8");
+$("csv").onclick=()=>descarga(nombreRegistro()+"-original.csv",csvTranscripcion(),"text/csv;charset=utf-8");
 
 const CLV=Claves.crea({obtenClave:()=>activo?claveSes:"",obtenModelo:()=>$("mTexto").value.trim(),
   obtenContexto:()=>"ROL: "+$("rol").value+"\nOBJETIVO: "+$("objetivo").value+($("guia").value.trim()?"\nPREGUNTAS GUÍA:\n"+$("guia").value:""),alCambiar:()=>pintaLog(),alEstado:(m,err)=>{const x=$("kwEst");if(!x) return;x.textContent=m;x.className=err?"err":"";x.setAttribute("role","status");if(err){const b=document.createElement("button");b.type="button";b.textContent="Reintentar";b.onclick=()=>CLV.reintenta();x.append(" ",b)}}});
@@ -1505,6 +1696,7 @@ $("genInf").onclick = async () => {
     const {datos:r,modelo}=await InformeSwiss.llamaTexto($("mTexto").value.trim(),clave,prompt,S,{porPeticion:60000,total:120000,pensar:true,signal:peticion.signal});
     if(id!==revisionInforme) return;
     ctx.modelo=ctx.local?modelo+" (Ollama, local)":modelo;
+    if(registro) registro.datos.motores.informe=ctx.modelo;
     r.citas=InformeSwiss.verificaCitas(r.citas,ctx.turnos);
     ultimoInforme={r,ctx}; pintaInforme(); $("descInf").disabled=false; $("descInfHtml").disabled=false; m.textContent="Informe generado.";
   }catch(e){ if(id===revisionInforme) m.textContent="No se pudo generar: "+e.message; }
@@ -1536,6 +1728,7 @@ $("descInfHtml").onclick=()=>{ if(!ultimoInforme) return; const {r,ctx}=ultimoIn
 const EJEMPLO=[["IA","Buenos días. Voy a hacerle unas preguntas sobre cómo compra yogures; serán unos cinco minutos, no hay respuestas correctas y sus datos serán anónimos, solo para un trabajo académico. ¿Me da su consentimiento para continuar?"],["Tú","Sí, claro."],["IA","Gracias. ¿Con qué frecuencia compra yogures: nunca, rara vez, a veces o a menudo?"],["Tú","Compro ocho al día, siete días a la semana."],["IA","¿Ocho al día? Quiero asegurarme de haberle entendido bien; cuénteme un poco cómo es eso."],["Tú","Es una exageración. En casa somos cinco y entre todos nos tomamos unos ocho al día."],["IA","Ah, ya, entre los cinco de casa. Le voy a describir un producto. Yogur natural de leche de pastoreo local, elaborado de forma artesanal y con un sabor tradicional y cremoso. Procede de pequeñas granjas de la región y se vende en un tarro de cristal retornable. Precio: 3,20 € el pack de 4. Si lo viera en la estantería, ¿qué haría?"],["Tú","Lo compraría por el tarro, aunque para cinco personas el precio se nos va."],["IA","Ya veo, lo del gasto en casa. Si tuviera que ponerle un número del 1 al 5, donde 1 es «seguro que no lo compraría» y 5 es «seguro que lo compraría», ¿cuál sería?"],["Tú","Un cuatro."],["IA","Un 4, de acuerdo. ¿Quiere añadir algo antes de terminar?"],["Tú","No, nada más."],["IA","Pues muchas gracias por su tiempo. Que tenga un buen día."]];
 $("demo").onclick=()=>{
   if(activo||abriendo) return;
+  grabacion?.elimina(); grabacion=null; registro=null; $("cajaRevision").hidden=true; $("revisionTexto").value=""; pintaArchivo(); pintaTurno();
   $("caso").value="yogur"; cargaCaso("yogur"); metaSesion=capturaCaso();
   trozos=[]; faltasReg=[]; dudReg=[]; registrados=new Set(); t0=performance.now()-1000; ordenAsignado=null; invalidaInforme(); CLV.reinicia();
   EJEMPLO.forEach((x,i)=>{ const u=trozos[trozos.length-1]; anota(x[0],x[1]); trozos[trozos.length-1].t=i*6; });
@@ -1559,6 +1752,91 @@ $("fcfg").onchange = async e => { try{ const o=JSON.parse(await e.target.files[0
 
 // ───────── Conexión con Gemini Live ─────────
 let epoca=0, abriendo=false, esperaSetup=0, esperaReintento=0, esperaDespedida=0;
+let registro=null, grabacion=null, faseTurno="espera", separarPersona=false, marcaOmisiones=false, TH=null;
+const manual=()=>registro?.datos.modoTurno==="manual";
+const hibrido=()=>registro?.datos.modoTurno==="hibrido";
+const conBoton=()=>manual()||hibrido();
+const casoId=()=>($("caso").value||"propio");
+const micFecha=()=>new Date();
+function datosMotores(){
+  const local=Local.activo(), c=leeLocal(), v=local&&c.tts!=="http"?Local.elegirVoz(Local.vocesSistema(),c.vozSis):null;
+  return {proveedor:local?"ollama":"gemini",
+    modelo:local?c.modelo:$("modelo").value,
+    voz:local?(c.tts==="http"?{tipo:"http_local",modelo:c.ttsModelo,voz:c.ttsVoz}:{tipo:"voz_sistema",voz:v?.name??null,servicioLocal:v?.local??null}):{tipo:"gemini_live",voz:$("voz").value},
+    transcripcion:local?(c.stt==="http"?{tipo:"http_local",modelo:c.sttModelo}:{tipo:"reconocimiento_navegador"}):{tipo:"gemini_live",modelo:$("modelo").value}};
+}
+function fijaGuion(texto){
+  const r=registro; if(!r)return;
+  r.datos.ordenAsignado=Array.isArray(ordenAsignado)?ordenAsignado.slice():null;
+  Investigacion.huella(texto).then(sha=>{r.datos.guion.sha256=sha;});
+}
+function evento(tipo,detalle){ registro?.evento(tipo,detalle); }
+const camposFijos=()=>[...new Set([...CAMPOS,...LOCAL_CAMPOS,"caso","prov","modelo","voz","modoTurno","versionGuion","consent","consentAudio","lcfg","genCfg","cargar"])];
+function bloqueaEstudio(on){
+  for(const id of camposFijos()){
+    const x=$(id);if(!x)continue;
+    if(on){x.dataset.estudioBloqueado=x.disabled?"1":"0";x.disabled=true;}
+    else if(x.dataset.estudioBloqueado!==undefined){x.disabled=x.dataset.estudioBloqueado==="1";delete x.dataset.estudioBloqueado;}
+  }
+}
+function pintaArchivo(){
+  $("archivoEstudio").hidden=!registro;
+  $("descFicha").disabled=!registro||!registro.datos.fin||registro.datos.audio.estado==="cerrando";
+  $("editaRevision").disabled=!registro?.datos.fin||!trozos.length;
+  const a=registro?.datos.audio;
+  $("descAudioLocal").disabled=!grabacion?.audio||!registro?.datos.fin;
+  $("descartaAudio").disabled=!a||!["grabando","listo","parcial"].includes(a.estado);
+  $("estadoAudioLocal").textContent=({cerrando:"Terminando la grabación del micrófono…",grabando:"Grabando el micrófono en esta pestaña.",listo:"Audio del micrófono listo para descargar.",parcial:"Audio parcial: hubo una incidencia. Consulte la ficha.",sin_audio:"No se obtuvo una grabación.",descartado:"Se ha descartado el audio.",no_disponible:"No se pudo grabar el audio; consulte la ficha."})[a?.estado]||"No se está guardando una grabación del micrófono.";
+}
+function abreRegistro(){
+  registro.inicio();
+  if(registro.datos.audio.solicitado){ const r=registro;
+    grabacion=Investigacion.grabador({stream,registro:r,ahora:micFecha,alActualizar:()=>{if(registro===r) pintaArchivo();}});
+  }
+  pintaArchivo();
+}
+function faseUsuario(fase){
+  faseTurno=fase; pintaTurno();
+}
+function pintaTurno(){
+  $("zonaTurno").hidden=!conBoton();
+  const disponible=activo&&!cerrando&&!reconectando&&(MOT||(!fuentes.length&&ws?.readyState===1));
+  const listo=disponible&&faseTurno==="listo", abierto=disponible&&faseTurno==="abierto";
+  $("turnoManual").disabled=!(abierto||manual()&&listo);
+  $("turnoManual").textContent=hibrido()||faseTurno==="abierto"?"He terminado de hablar":"Empezar a hablar";
+  $("estadoTurno").textContent=abierto
+    ?(hibrido()?"Una pausa entrega el turno; pulse para entregarlo antes.":"Su turno está abierto. Las pausas no lo cierran.")
+    :listo?(hibrido()?"Su turno se abre al empezar a hablar.":"Pulse para abrir su turno.")
+    :faseTurno==="procesando"?"El asistente está procesando el turno.":"Espere a que termine el asistente.";
+}
+function abreActividad(){
+  if(!activo||cerrando||reconectando||ws?.readyState!==1||faseTurno!=="listo"||fuentes.length) return false;
+  separarPersona=true; ws.send(JSON.stringify({realtimeInput:{activityStart:{}}})); faseUsuario("abierto");
+  return true;
+}
+function entregaActividad(motivo){
+  if(ws?.readyState!==1||reconectando||faseTurno!=="abierto") return;
+  ws.send(JSON.stringify({realtimeInput:{activityEnd:{}}})); faseUsuario("procesando");
+  if(motivo==="limite") evento("limite_turno_de_voz");
+}
+$("turnoManual").onclick=()=>{
+  if(!activo||!conBoton()||cerrando||reconectando) return;
+  if(MOT){ if(faseTurno==="abierto") MOT.cierraTurno();else if(manual()&&faseTurno==="listo"){separarPersona=true;MOT.abreTurno();} return; }
+  if(hibrido()){ if(faseTurno==="abierto") TH?.cierra("boton");return; }
+  if(faseTurno==="abierto") entregaActividad("boton");
+  else abreActividad();
+};
+const nombreRegistro=()=>registro?"mediavoz-"+registro.datos.id:"transcripcion";
+function descargaBlob(nombre,blob){
+  const url=URL.createObjectURL(blob), a=document.createElement("a");a.href=url;a.download=nombre;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+$("descAudioLocal").onclick=()=>{const b=grabacion?.audio;if(b&&registro.datos.fin) descargaBlob(nombreRegistro()+"-microfono."+(b.type.includes("mp4")?"m4a":b.type.includes("ogg")?"ogg":"webm"),b);};
+$("descartaAudio").onclick=()=>grabacion?.elimina();
+$("descFicha").onclick=()=>{if(registro?.datos.fin&&registro.datos.audio.estado!=="cerrando") descargaBlob(nombreRegistro()+"-ficha.json",new Blob([registro.exporta()],{type:"application/json"}));};
+const textoDeTurnos=()=>trozos.map(x=>"["+mmss(x.t)+"] "+(x.quien==="IA"?"Asistente":"Persona")+": "+x.texto).join("\n\n");
+$("editaRevision").onclick=()=>{if(!registro?.datos.fin||!trozos.length)return; if($("cajaRevision").hidden) $("revisionTexto").value=textoDeTurnos();$("cajaRevision").hidden=false;$("revisionTexto").focus();};
+$("descRevision").onclick=()=>{if(registro?.datos.fin) descargaBlob(nombreRegistro()+"-revisada.txt",new Blob(["Transcripción revisada · "+registro.datos.id+"\n\n",$("revisionTexto").value],{type:"text/plain;charset=utf-8"}));};
 let claveSes="", handleSes=null, reintentosWs=0, ultimoOkWs=0, empezado=false, reconectando=false, goAwayT=0, goAwayPend=false, minSes=0, instrSes="", GU=null, anIn, anOut, ondas, rafOndas=0, ultimaVoz=0, finAgente=0, dudReg=[], faltasReg=[], registrados=new Set(), cerrando=false, textoTurno="", ordenAsignado=null, ws, ctxIn, ctxOut, stream, nodo, siguiente=0, fuentes=[], trozos=[], activo=false, t0=0, reloj, tope;
 ondas=Ondas.crea($("ondas")); ondas.reposo();
 const estado = (t, vivo) => { $("txtEstado").textContent=t; $("punto").className = vivo ? "on" : ""; };
@@ -1574,7 +1852,13 @@ const mmss = s => String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padS
 
 const token = (clave,min) => GeminiLive.token({clave,modelo:$("modelo").value.trim(),nuevaSesionMs:120000,expiraMs:(min+2)*60000,signal:AbortSignal.timeout(20000)});
 function preparaInicio(mensaje){
-  const id=++epoca; abriendo=true; metaSesion=capturaCaso(); $("ini").disabled=true; $("fin").disabled=false;
+  const id=++epoca; abriendo=true; metaSesion=capturaCaso();
+  grabacion?.elimina(); grabacion=null;
+  const idEstudio=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16)).join("-");
+  registro=Investigacion.ficha({id:idEstudio,caso:casoId(),version:$("versionGuion").value.trim(),...datosMotores(),modo:$("modoTurno").value,grabar:$("consentAudio").checked,
+    configuracion:{idioma:$("idioma").value,limiteMin:Number($("dur").value),pausaMs:$("modoTurno").value==="manual"?null:Number($("pausa").value)}});
+  $("cajaRevision").hidden=true; $("revisionTexto").value="";
+  separarPersona=false; marcaOmisiones=false; bloqueaEstudio(true); faseUsuario("espera"); pintaArchivo(); $("ini").disabled=true; $("fin").disabled=false;
   $("desc").disabled=$("csv").disabled=$("irInf").disabled=true;
   invalidaInforme(); CLV.reinicia(); trozos=[]; faltasReg=[]; dudReg=[]; registrados=new Set(); ordenAsignado=null;
   $("log").textContent=mensaje; estado(mensaje); return id;
@@ -1585,7 +1869,9 @@ function pintaLog(){
 }
 function anota(quien, texto){
   const u = trozos[trozos.length-1];
-  if(u && u.quien===quien) u.texto += texto; else trozos.push({quien,texto,t:Math.round((performance.now()-t0)/1000)});
+  if(u&&u.quien===quien&&!(quien==="Tú"&&separarPersona)) u.texto+=texto;
+  else trozos.push({quien,texto,t:Math.round((performance.now()-t0)/1000)});
+  if(quien==="Tú") separarPersona=false;
   pintaLog();
   const fr=$("faltas").value.trim();
   if(quien==="IA" && fr){ const i=trozos.length-1; if(!registrados.has(i) && norm(trozos[i].texto).includes(norm(fr))){
@@ -1612,7 +1898,7 @@ function reproduce(datos){
   for(let i=0;i<n;i++) ch[i]=v.getInt16(i*2,true)/32768;
   const s=ctxOut.createBufferSource(); s.buffer=buf; s.connect(anOut||ctxOut.destination);
   const cuando=Math.max(ctxOut.currentTime+0.03,siguiente); siguiente=cuando+buf.duration;
-  fuentes.push(s); s.onended=()=>fuentes=fuentes.filter(x=>x!==s); s.start(cuando);
+  fuentes.push(s); s.onended=()=>{fuentes=fuentes.filter(x=>x!==s);if(conBoton())pintaTurno();}; s.start(cuando);
 }
 const callar = () => { fuentes.forEach(s=>{try{s.stop()}catch{}}); fuentes=[]; siguiente=0; };
 
@@ -1620,7 +1906,7 @@ const callar = () => { fuentes.forEach(s=>{try{s.stop()}catch{}}); fuentes=[]; s
 function setupMsg(){ return {setup:{model:"models/"+$("modelo").value.trim(),
   generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:$("voz").value}}}},
   systemInstruction:{parts:[{text:instrSes}]},inputAudioTranscription:{},outputAudioTranscription:{},
-  realtimeInputConfig:{activityHandling:"START_OF_ACTIVITY_INTERRUPTS",automaticActivityDetection:{disabled:false,startOfSpeechSensitivity:$("ruido").value==="off"?"START_SENSITIVITY_LOW":"START_SENSITIVITY_HIGH",endOfSpeechSensitivity:"END_SENSITIVITY_HIGH",prefixPaddingMs:120,silenceDurationMs:parseInt($("pausa").value,10)||900}},
+  realtimeInputConfig:conBoton()?{activityHandling:"NO_INTERRUPTION",automaticActivityDetection:{disabled:true}}:{activityHandling:"START_OF_ACTIVITY_INTERRUPTS",automaticActivityDetection:{disabled:false,startOfSpeechSensitivity:$("ruido").value==="off"?"START_SENSITIVITY_LOW":"START_SENSITIVITY_HIGH",endOfSpeechSensitivity:"END_SENSITIVITY_HIGH",prefixPaddingMs:120,silenceDurationMs:parseInt($("pausa").value,10)||900}},
   contextWindowCompression:{slidingWindow:{}},
   sessionResumption:handleSes?{handle:handleSes}:{}}}; }
 function conecta(tk){
@@ -1632,7 +1918,7 @@ function conecta(tk){
     const m=JSON.parse(typeof ev.data==="string"?ev.data:await ev.data.text());
     if(ws!==mio) return;
     if(m.error){ const d=Cuota.http(Number(m.error.code)||0,m.error.message||"desconocido",{modelo:$("modelo").value.trim(),fase:"conversación"}); parar("Error del proveedor.",d); return; }
-    if(m.setupComplete){ clearTimeout(esperaSetup); abriendo=false; ultimoOkWs=Date.now(); reconectando=false; if(!empezado){ empezado=true; empezar(minSes); } else estado("En directo. Hable con normalidad.",true); }
+    if(m.setupComplete){ clearTimeout(esperaSetup); abriendo=false; ultimoOkWs=Date.now(); reconectando=false; if(!empezado){ empezado=true; empezar(minSes); } else{ evento("conexion_recuperada"); estado("En directo. "+(manual()?"Pulse para abrir su turno.":"Hable con normalidad."),true); if(conBoton()){TH?.reinicia();faseUsuario("listo");} } }
     if(m.sessionResumptionUpdate?.resumable&&m.sessionResumptionUpdate.newHandle) handleSes=m.sessionResumptionUpdate.newHandle;
     if(m.goAway&&activo&&!goAwayPend){
       /* El proveedor avisa de que cerrará la conexión: se reanuda al terminar el turno del asistente, o poco antes del plazo. */
@@ -1640,19 +1926,20 @@ function conecta(tk){
       goAwayT=setTimeout(()=>reconecta(0),Math.max(1500,seg*1000-6000));
     }
     const c=m.serverContent; if(!c) return;
-    if(c.interrupted) callar();
+    if(c.interrupted){ evento("salida_interrumpida"); callar(); }
     if(c.inputTranscription?.text){ anota("Tú",c.inputTranscription.text); SIL&&SIL.voz(); }
     if(c.outputTranscription?.text){ anota("IA",c.outputTranscription.text); textoTurno+=c.outputTranscription.text;
       const ci=$("cierre").value.trim(); if(ci && !cerrando && norm(textoTurno).includes(norm(ci))) cerrando=true; }
     if(!c.interrupted) for(const p of c.modelTurn?.parts||[]) if(p.inlineData?.mimeType?.startsWith("audio/pcm")) reproduce(p.inlineData.data);
-    if(c.turnComplete){ textoTurno=""; if(cerrando && activo){ activo=false; const resto=Math.max(0,(siguiente-ctxOut.currentTime))*1000; esperaDespedida=setTimeout(()=>parar("Entrevista finalizada tras la despedida."),resto+1200); }
-      else if(goAwayPend&&activo) reconecta(0); }
+    if(c.turnComplete){ textoTurno=""; if(cerrando && activo){ activo=false; const resto=Math.max(0,(siguiente-ctxOut.currentTime))*1000; esperaDespedida=setTimeout(()=>parar("Entrevista finalizada tras la despedida.",null,"completada_por_despedida"),resto+1200); }
+      else if(goAwayPend&&activo) reconecta(0); else if(conBoton()&&activo&&faseTurno!=="abierto"){ TH?.reinicia();faseUsuario("listo"); } }
   };
   mio.onerror=()=>{ if(ws===mio) estado("Error de conexión con Google.",activo); };
   mio.onclose=ev=>falloSocket(mio,ev);
 }
 function falloSocket(mio,ev){
   if(ws!==mio) return;
+  evento("cierre_conexion","Código "+ev.code); if(conBoton()&&faseTurno==="abierto")evento("turno_posiblemente_incompleto");
   clearTimeout(esperaSetup);
   mio.onclose=null; mio.onmessage=null; mio.onopen=null; ws=null;
   try{ mio.close(); }catch{}
@@ -1668,7 +1955,7 @@ function falloSocket(mio,ev){
 /* Reanuda la sesión con un token nuevo (los tokens son de un solo uso) conservando el audio, el reloj y el contexto de la conversación. */
 function reconecta(espera){
   if(!activo||reconectando||!claveSes||!handleSes) return;
-  reconectando=true; goAwayPend=false; clearTimeout(goAwayT);
+  reconectando=true; goAwayPend=false; clearTimeout(goAwayT); evento("reconexion"); if(conBoton()){ if(faseTurno==="abierto")evento("turno_cerrado_por_reconexion"); TH?.reinicia(); faseUsuario("espera"); }
   estado("Reanudando la conexión con Google…",true);
   const id=epoca;
   // Mantener el temporizador marcado también durante la petición del token.
@@ -1699,15 +1986,16 @@ async function iniciar(){
     $("clave").value="";
     claveSes=clave; minSes=min; handleSes=null; reintentosWs=0; empezado=false; reconectando=false; goAwayPend=false;
     instrSes=instrucciones(ordenAsignado)+"\nMantén siempre la misma voz, el mismo timbre y el mismo acento durante toda la entrevista.";
-    conecta(tk);
+    fijaGuion(instrSes); conecta(tk);
   }catch(e){ if(id===epoca) parar(e.name==="NotAllowedError"?"Permita el acceso al micrófono.":e.message,e.diag); }
 }
 const rmsAn=an=>{ const d=new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let q=0; for(const v of d){ const x=(v-128)/128; q+=x*x; } return Math.sqrt(q/d.length); };
 function bucleOndas(){
   if(!ondas||!activo) return;
   const ahora=performance.now(), agente=fuentes.length>0||(ctxOut&&ctxOut.currentTime<siguiente), nivel=anIn?rmsAn(anIn):0;
-  const voz=PU?PU.abierta:nivel>0.02, txt=$("ondasTxt");
+  const voz=conBoton()?faseTurno==="abierto":PU?PU.abierta:nivel>0.02, txt=$("ondasTxt");
   if(agente){ finAgente=ahora; ondas.pinta(anOut,"agente"); txt.className=""; txt.textContent="El asistente está hablando."; }
+  else if(conBoton()&&faseTurno==="procesando"){ondas.pinta(anIn,"silencio");txt.className="";txt.textContent="El asistente prepara su respuesta.";}
   else if(voz){ ultimaVoz=ahora; ondas.pinta(anIn,"voz"); txt.className=""; txt.textContent="Le escucho."; }
   else{
     ondas.pinta(anIn,"silencio");
@@ -1718,17 +2006,29 @@ function bucleOndas(){
   rafOndas=requestAnimationFrame(bucleOndas);
 }
 function empezar(min){
-  activo=true; t0=performance.now(); estado("En directo. Hable con normalidad.",true); $("fin").disabled=false; $("log").textContent="";
+  activo=true; t0=performance.now(); abreRegistro(); estado("En directo. "+(manual()?"Use el botón para hablar.":"Hable con normalidad."),true); $("fin").disabled=false; $("log").textContent="";
   reloj=setInterval(()=>$("reloj").textContent=mmss(Math.round((performance.now()-t0)/1000)),500);
-  tope=setTimeout(()=>parar("Se alcanzó la duración configurada."),min*60000);
+  tope=setTimeout(()=>parar("Se alcanzó la duración configurada.",null,"limite_tiempo"),min*60000);
   const fuenteMic=ctxIn.createMediaStreamSource(stream);
   GU=Puerta.guardia({sensibilidad:"medium",interrumpe:true});
   nodo=new AudioWorkletNode(ctxIn,"cap"); fuenteMic.connect(nodo);
   anIn=ctxIn.createAnalyser(); anIn.fftSize=256; anIn.smoothingTimeConstant=0.5; fuenteMic.connect(anIn);
   ultimaVoz=0; finAgente=performance.now(); cancelAnimationFrame(rafOndas); rafOndas=requestAnimationFrame(bucleOndas);
   let golpes=0; PU=$("ruido").value==="off"?null:Puerta.crea({nivel:$("ruido").value,maxTurno:(parseInt($("maxturno").value,10)||40)*1000,hang:500,alForzar:()=>estado("Ruido continuo detectado: se ha ignorado para no esperar indefinidamente.",true)});
+  TH=hibrido()?TurnoHibrido.crea({
+    pausaMs:Number($("pausa").value)||900,maxTurnoMs:(Number($("maxturno").value)||40)*1000,entorno:$("ruido").value,
+    alAbrir:abreActividad,alAudio:enviaFragmento,alCerrar:entregaActividad
+  }):null;
   nodo.port.onmessage=e=>{
     if(!GU) return;
+    if(hibrido()){
+      if(activo&&!cerrando&&!reconectando&&ws?.readyState===1&&!fuentes.length&&(faseTurno==="listo"||faseTurno==="abierto")) TH.procesa(e.data);
+      return;
+    }
+    if(manual()){
+      if(activo&&!cerrando&&!reconectando&&faseTurno==="abierto") enviaFragmento(e.data);
+      return;
+    }
     const agente=fuentes.length>0||(ctxOut&&ctxOut.currentTime<siguiente);
     /* 1) puerta de ruido; 2) guardia anti-eco: mientras suena el asistente solo se envía una voz fuerte y sostenida (interrupción deliberada). */
     const piezas=(PU?PU.proceso(e.data,agente):[e.data]).flatMap(x=>GU.proceso(x,agente));
@@ -1736,23 +2036,41 @@ function empezar(min){
       if(PU){ if(PU.abierta) SIL.voz(); }
       else if(fuentes.length===0){ const v=new Int16Array(e.data); let q=0; for(let i=0;i<v.length;i++){ const d=v[i]/32768; q+=d*d; } const rms=Math.sqrt(q/Math.max(1,v.length)); golpes=rms>0.02?golpes+1:Math.max(0,golpes-0.25); if(golpes>=3){ golpes=0; SIL.voz(); } }
     }
-    if(activo&&!cerrando&&ws?.readyState===1&&ws.bufferedAmount<64000) for(const x of piezas) ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:b64(x)}}}));
+    if(activo&&!cerrando&&!reconectando) for(const x of piezas) enviaFragmento(x);
   };
   const s=$("saludo").value.trim(); if(s) ws.send(JSON.stringify({realtimeInput:{text:s}}));
+  if(conBoton()){ faseUsuario(s?"espera":"listo"); return; }
   SIL=Silencio.crea({
     espera1:()=>$("sil1").value, espera2:()=>$("sil2").value,
     activo:()=>!!(activo&&ws&&ws.readyState===1&&(!cerrando||SIL.despedida)),
     hablaAgente:()=>fuentes.length>0,
     envia:t=>ws.send(JSON.stringify({realtimeInput:{text:t}})),
     alAviso:e=>{ if(e===2) cerrando=true; estado(e===1?"La persona no responde: el asistente pregunta si sigue ahí.":"Silencio prolongado: el asistente se despide.",true); },
-    alCerrar:()=>parar("Entrevista finalizada por silencio prolongado.")
+    alCerrar:()=>parar("Entrevista finalizada por silencio prolongado.",null,"incompleta_por_silencio")
   });
 }
-function parar(msg,diag){
+function enviaFragmento(x){
+  if(ws?.readyState!==1) return;
+  if(ws.bufferedAmount>=64000){
+    registro.datos.fragmentosOmitidosPorRed++;
+    if(!marcaOmisiones){marcaOmisiones=true;evento("audio_omitido_por_red");estado("Red lenta: se han omitido fragmentos de audio.",true);}
+    return;
+  }
+  marcaOmisiones=false;
+  ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:"audio/pcm;rate=16000",data:b64(x)}}}));
+}
+function parar(msg,diag,resultado="incompleta"){
   epoca++; abriendo=false; clearTimeout(esperaSetup); clearTimeout(esperaReintento); clearTimeout(esperaDespedida); esperaReintento=0; CLV.reinicia(true);
   if(nodo) nodo.port.onmessage=null; nodo=null;
+  if(registro&&!registro.datos.fin){
+    if(conBoton()&&faseTurno==="abierto") evento("turno_sin_entregar");
+    if(resultado==="incompleta") evento("sesion_incompleta");
+    if(registro.datos.audio.estado==="pendiente") registro.datos.audio.estado="sin_audio";
+    registro.termina(resultado); grabacion?.para(); $("consentAudio").checked=false;
+  }
+  bloqueaEstudio(false);
   if(typeof MOT!=="undefined"&&MOT){ MOT.detiene(); MOT=null; }
-  if(SIL){ SIL.detiene(); SIL=null; } PU=null;
+  if(SIL){ SIL.detiene(); SIL=null; } PU=null; TH?.reinicia(); TH=null;
   activo=false; callar(); clearInterval(reloj); clearTimeout(tope);
   clearTimeout(goAwayT); claveSes=""; handleSes=null; empezado=false; reconectando=false; goAwayPend=false; GU=null;
   cancelAnimationFrame(rafOndas); if(ondas) ondas.reposo(); if($("ondasTxt")){ $("ondasTxt").className=""; $("ondasTxt").textContent=""; } anIn=anOut=null;
@@ -1762,6 +2080,7 @@ function parar(msg,diag){
   $("ini").disabled=!$("consent").checked; $("fin").disabled=true; estado((msg||"En espera.")+(trozos.length?" Informe y CSV disponibles con el botón «Informe ↓».":""));
   let dg=$("diagCuota"); if(!dg){ dg=document.createElement("div"); dg.id="diagCuota"; dg.setAttribute("role","alert"); $("estado").after(dg); }
   if(diag) Cuota.muestra(dg,diag); else { dg.textContent=""; dg.className=""; }
+  faseUsuario("espera"); pintaArchivo();
 }
 
 /* ───────── Proveedor local (Ollama): interfaz y entrevista ───────── */
@@ -1840,16 +2159,17 @@ $("olBuscar").onclick=async()=>{
 };
 const SUFIJO_LOCAL="\nTus respuestas se leen en voz alta: frases breves, sin listas, sin markdown ni emojis. Hablas siempre en el idioma indicado. Habla con naturalidad, como una persona en una conversación real: reacciona brevemente a lo que te dicen antes de preguntar, varía la forma de empezar las frases y evita fórmulas repetidas o un tono de formulario.";
 function empezarLocal(min){
-  activo=true; t0=performance.now(); estado("En directo. Hable con normalidad.",true); $("fin").disabled=false; $("log").textContent="";
+  activo=true; t0=performance.now(); abreRegistro(); estado("En directo. "+(manual()?"Use el botón para hablar.":"Hable con normalidad."),true); $("fin").disabled=false; $("log").textContent="";
   reloj=setInterval(()=>$("reloj").textContent=mmss(Math.round((performance.now()-t0)/1000)),500);
-  tope=setTimeout(()=>parar("Se alcanzó la duración configurada."),min*60000);
+  tope=setTimeout(()=>parar("Se alcanzó la duración configurada.",null,"limite_tiempo"),min*60000);
+  if(conBoton()) return;
   SIL=Silencio.crea({
     espera1:()=>$("sil1").value, espera2:()=>$("sil2").value,
     activo:()=>!!(activo&&MOT&&!MOT.pensando&&(!cerrando||SIL.despedida)),
     hablaAgente:()=>!!(MOT&&(MOT.hablando||MOT.pensando)),
     envia:t=>MOT&&MOT.aviso(t),
     alAviso:e=>{ if(e===2){ cerrando=true; if(MOT) MOT.cerrando=true; } estado(e===1?"La persona no responde: el asistente pregunta si sigue ahí.":"Silencio prolongado: el asistente se despide.",true); },
-    alCerrar:()=>parar("Entrevista finalizada por silencio prolongado.")
+    alCerrar:()=>parar("Entrevista finalizada por silencio prolongado.",null,"incompleta_por_silencio")
   });
 }
 async function iniciarLocal(){
@@ -1859,21 +2179,23 @@ async function iniciarLocal(){
     const ms=await Local.listModels(c.url); if(id!==epoca) return;
     if(!ms.some(x=>x.name===c.modelo||x.name===c.modelo+":latest")) throw new Error("Ollama no tiene instalado «"+c.modelo+"». Instálelo con «ollama pull "+c.modelo+"» o elíjalo en «Buscar modelos».");
     if(c.stt==="webspeech"&&!(window.SpeechRecognition||window.webkitSpeechRecognition)) throw new Error("Este navegador no incluye reconocimiento de voz. Use Chrome o Edge, o elija un servidor de transcripción local.");
-    if(c.stt==="http"){ const mic=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+    if(c.stt==="http"||registro.datos.audio.solicitado){ const mic=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
       if(id!==epoca){ mic.getTracks().forEach(t=>t.stop()); return; } stream=mic; }
     ordenAsignado = elementos().length ? barajar(elementos()) : null;
     faltasReg=[]; dudReg=[]; registrados=new Set(); cerrando=false; textoTurno=""; pintaFaltas();
     const min=parseInt($("dur").value,10);
     $("log").innerHTML='<p class="vacio">Cargando el modelo… el primer turno puede tardar unos segundos.</p>'; estado("Cargando el modelo…");
+    const guion=instrucciones(ordenAsignado)+"\nMantén siempre el mismo trato durante toda la entrevista."+SUFIJO_LOCAL; fijaGuion(guion);
     MOT=Local.motor({
-      instrucciones:()=>instrucciones(ordenAsignado)+"\nMantén siempre el mismo trato durante toda la entrevista."+SUFIJO_LOCAL,
+      modoTurno:registro.datos.modoTurno, alFaseManual:faseUsuario, alIncidencia:evento,
+      instrucciones:()=>guion,
       obtenStream:async()=>stream,
       alUsuario:t=>{ anota("Tú",t); SIL&&SIL.voz(); },
       alVoz:()=>{ SIL&&SIL.voz(); },
       alAsistente:t=>{ anota("IA",t); textoTurno+=t; const ci=$("cierre").value.trim(); if(ci&&!cerrando&&norm(textoTurno).includes(norm(ci))){ cerrando=true; MOT&&(MOT.cerrando=true); } },
-      alTurno:()=>{ textoTurno=""; if(cerrando&&activo){ activo=false; esperaDespedida=setTimeout(()=>parar("Entrevista finalizada tras la despedida."),800); } },
+      alTurno:()=>{ textoTurno=""; if(cerrando&&activo){ activo=false; esperaDespedida=setTimeout(()=>parar("Entrevista finalizada tras la despedida.",null,"completada_por_despedida"),800); } },
       alEstado:t=>{ if(activo) estado(t,true); },
-      alError:(e,parcial)=>{ if(id!==epoca) return; if(parcial){ anota("IA"," [respuesta interrumpida]"); textoTurno=""; cerrando=false; if(MOT) MOT.cerrando=false; } estado("Incidencia: "+e.message,true); }
+      alError:(e,parcial)=>{ if(id!==epoca) return; evento(parcial?"respuesta_local_parcial":"incidencia_motor_local"); if(parcial){ anota("IA"," [respuesta interrumpida]"); textoTurno=""; cerrando=false; if(MOT) MOT.cerrando=false; } estado("Incidencia: "+e.message,true); }
     });
     abriendo=false; empezarLocal(min);
     const s=$("saludo").value.trim();
@@ -1882,8 +2204,9 @@ async function iniciarLocal(){
 }
 aplicaProveedor();
 $("consent").onchange=e=>{ if(!activo&&!abriendo) $("ini").disabled=!e.target.checked; };
-$("ini").onclick=iniciar; $("fin").onclick=()=>parar("Entrevista finalizada.");
-$("desc").onclick=()=>descarga("transcripcion.txt",(ordenAsignado ? "Orden asignado: "+ordenAsignado.join(" → ")+"\n\n" : "")+trozos.map(x=>"["+mmss(x.t)+"] "+(x.quien==="IA"?"Asistente":"Persona")+": "+x.texto).join("\n\n")+"\n"+($("faltas").value.trim() ? "\nDATOS QUE LA PERSONA ECHÓ EN FALTA (detección automática; revisar):\n"+(faltasReg.length ? faltasReg.map(t=>"- "+t).join("\n") : "- ninguno detectado")+"\n" : "")+($("dudosas").value.trim() ? "\nRESPUESTAS DUDOSAS O INCOHERENTES (detección automática; el investigador decide su exclusión):\n"+(dudReg.length ? dudReg.map(x=>"- ["+mmss(x.t)+"] "+x.et+": "+x.r).join("\n") : "- ninguna detectada")+"\n" : ""),"text/plain;charset=utf-8");
+$("ini").onclick=iniciar; $("fin").onclick=()=>parar("Entrevista finalizada.",null,"cerrada_manualmente");
+window.addEventListener("pagehide",()=>{if(activo||abriendo||registro&&!registro.datos.fin) parar("Entrevista interrumpida al salir.");});
+$("desc").onclick=()=>descarga(nombreRegistro()+"-original.txt",(ordenAsignado ? "Orden asignado: "+ordenAsignado.join(" → ")+"\n\n" : "")+trozos.map(x=>"["+mmss(x.t)+"] "+(x.quien==="IA"?"Asistente":"Persona")+": "+x.texto).join("\n\n")+"\n"+($("faltas").value.trim() ? "\nDATOS QUE LA PERSONA ECHÓ EN FALTA (detección automática; revisar):\n"+(faltasReg.length ? faltasReg.map(t=>"- "+t).join("\n") : "- ninguno detectado")+"\n" : "")+($("dudosas").value.trim() ? "\nRESPUESTAS DUDOSAS O INCOHERENTES (detección automática; el investigador decide su exclusión):\n"+(dudReg.length ? dudReg.map(x=>"- ["+mmss(x.t)+"] "+x.et+": "+x.r).join("\n") : "- ninguna detectada")+"\n" : ""),"text/plain;charset=utf-8");
 </script>
 </body>
 </html>

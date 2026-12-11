@@ -233,3 +233,73 @@ test("finalizar detiene una fuente de síntesis HTTP que ya está reproduciéndo
   const turno=m.inicia("Comience."); await sonando; m.detiene(); await turno;
   assert.equal(detenidas,1); assert.equal(cerrados,1);
 });
+
+test("Ollama manual no entrega al modelo hasta pulsar el botón, aunque haya terminado el reconocimiento de un segmento", async () => {
+  L.configura({ stt:"webspeech", tts:"speechsynthesis", pausaMs:15 });
+  const W=ventanaFalsa(); W.SpeechRecognition.prototype.stop=function(){this.onend?.();};
+  const fases=[], recibidos=[]; let peticiones=0;
+  const m=L.motor({modoTurno:"manual",ventana:W,alFaseManual:f=>fases.push(f),alUsuario:t=>recibidos.push(t),instrucciones:()=>"",
+    fetchImpl:async()=>{peticiones++;return ndjson([chunk("De acuerdo."),fin]);}});
+  await m.inicia("Comience.");
+  assert.equal(W.reconocedores.length,0); assert.equal(fases.at(-1),"listo");
+  m.abreTurno(); const r=W.reconocedores[0];r.dice("Esta es");r.onend();await espera(50);r.dice("mi respuesta.");
+  await espera(60);assert.equal(peticiones,1);assert.deepEqual(recibidos,[]);
+  m.cierraTurno();await espera(70);assert.equal(peticiones,2);
+  assert.deepEqual(recibidos,["Esta es mi respuesta."]);assert.equal(fases.at(-1),"listo");
+  m.detiene();
+});
+
+test("Ollama HTTP manual graba desde el inicio y solo transcribe al cerrar", async () => {
+  L.configura({ stt:"http", sttUrl:"http://localhost:9001",tts:"speechsynthesis" });
+  const W=ventanaFalsa();W.FormData=FormData;
+  let rec,stt=0,chat=0;const estados=[],recibidos=[];
+  W.MediaRecorder=class{
+    constructor(){rec=this;this.mimeType="audio/mp4";this.state="inactive";}
+    start(){this.state="recording";}
+    stop(){this.state="inactive";this.ondataavailable({data:new Blob(["voz"])});this.onstop();}
+  };
+  const m=L.motor({modoTurno:"manual",ventana:W,obtenStream:async()=>({}),alFaseManual:f=>estados.push(f),alUsuario:t=>recibidos.push(t),instrucciones:()=>"",
+    fetchImpl:async(url,init)=>{if(url.endsWith("/audio/transcriptions")){stt++;assert.equal(init.body.get("file").name,"turno.m4a");return Response.json({text:"Texto del turno."});}chat++;return ndjson([chunk("De acuerdo."),fin]);}});
+  await m.inicia("Comience.");m.abreTurno();await espera(15);
+  assert.equal(estados.at(-1),"abierto");assert.equal(rec.state,"recording");assert.equal(stt,0);
+  m.cierraTurno();await espera(35);assert.equal(stt,1);assert.equal(chat,2);assert.deepEqual(recibidos,["Texto del turno."]);m.detiene();
+});
+
+test("Ollama híbrido con STT del navegador: conserva la pausa automática y el botón se adelanta", async () => {
+  L.configura({ stt:"webspeech",tts:"speechsynthesis",pausaMs:120 });
+  const W=ventanaFalsa();
+  W.SpeechRecognition.prototype.stop=function(){this.onend?.();};
+  let chat=0; const frases=[], estados=[];
+  const m=L.motor({modoTurno:"hibrido",ventana:W,alFaseManual:f=>estados.push(f),alUsuario:t=>frases.push(t),instrucciones:()=>"",
+    fetchImpl:async()=>{chat++;return ndjson([chunk("De acuerdo."),fin]);}});
+  await m.inicia("Comience.");assert.equal(estados.at(-1),"listo");
+  W.reconocedores.at(-1).dice("La primera por pausa.");assert.equal(estados.at(-1),"abierto");
+  await espera(160);assert.equal(chat,2);assert.equal(estados.at(-1),"listo");
+  W.reconocedores.at(-1).dice("La segunda por botón.");m.cierraTurno();m.cierraTurno();
+  assert.equal(chat,3,"el botón entrega antes de esperar el temporizador");
+  await espera(160);
+  assert.deepEqual(frases,["La primera por pausa.","La segunda por botón."]);assert.equal(chat,3);
+  m.detiene();
+});
+
+test("Ollama híbrido con STT HTTP: el botón detiene la grabación antes del silencio", async () => {
+  L.configura({ stt:"http",sttUrl:"http://localhost:9001",tts:"speechsynthesis",pausaMs:1000 });
+  const W=ventanaFalsa(); W.FormData=FormData;
+  let stt=0;const estados=[],recibidos=[];
+  W.AudioContext=class{
+    createAnalyser(){return {getFloatTimeDomainData:a=>a.fill(.03)};}
+    createMediaStreamSource(){return {connect(){}};}
+    async close(){}
+  };
+  W.MediaRecorder=class{
+    constructor(){this.mimeType="audio/webm";this.state="inactive";}
+    start(){this.state="recording";}
+    stop(){this.state="inactive";this.ondataavailable({data:new Blob(["voz"])});this.onstop();}
+  };
+  const m=L.motor({modoTurno:"hibrido",ventana:W,obtenStream:async()=>({}),alFaseManual:f=>estados.push(f),alUsuario:t=>recibidos.push(t),instrucciones:()=>"",
+    fetchImpl:async(u)=>{if(u.endsWith("/audio/transcriptions")){stt++;return Response.json({text:"Prueba."});}return ndjson([chunk("De acuerdo."),fin]);}});
+  await m.inicia("Comience.");await espera(140);
+  assert.equal(estados.at(-1),"abierto");assert.equal(stt,0);
+  m.cierraTurno();m.cierraTurno();await espera(25);
+  assert.equal(stt,1);assert.deepEqual(recibidos,["Prueba."]);m.detiene();
+});

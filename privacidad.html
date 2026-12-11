@@ -26,6 +26,7 @@ a{color:var(--ink)}a:hover{color:var(--acc)}
 <h2>2. Datos tratados y destino</h2>
 <table>
 <tr><th>Dato</th><th>Dónde se procesa</th><th>Conservación</th></tr>
+<tr><td>Copia opcional del micrófono (solo entrevistador)</td><td>Se graba únicamente cuando se confirma un consentimiento específico. La copia del micrófono se queda en la memoria de la pestaña y no se adjunta a las peticiones del proveedor. La transmisión en directo, si se eligió un motor remoto, sigue su propia ruta.</td><td>Hasta descartar, reiniciar, recargar o cerrar la pestaña. Si se descarga, queda bajo custodia de quien realiza el estudio.</td></tr>
 <tr><td>Audio del micrófono (y vídeo, si se activa la cámara en Vision Desk)</td><td>Se envía en directo a la API de Gemini (Google) para generar la respuesta y la transcripción.</td><td>Ninguna en mediaVOZ. La de Google depende de su política y del nivel de servicio.</td></tr>
 <tr><td>Transcripción de la conversación</td><td>Memoria de la pestaña del navegador. Para las palabras clave y los informes, el texto se envía a un modelo de texto de Gemini.</td><td>Hasta cerrar o recargar la pestaña, salvo que se descargue TXT, CSV o informe.</td></tr>
 <tr><td>Clave API de Gemini</td><td>Memoria de la pestaña. Se emplea solo para pedir un token efímero de un solo uso y para las llamadas de texto.</td><td>Se borra al finalizar la sesión. No se escribe en cookies, <code>localStorage</code> ni archivos.</td></tr>
