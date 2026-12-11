@@ -108,3 +108,30 @@ test("entrevistador Ollama con transcripción HTTP: entrega manual, sin Google, 
   assert.equal(j.motores.proveedor,"ollama");assert.equal(j.motores.transcripcion.tipo,"http_local");
   assert.equal(j.audio.estado,"listo");assert.ok(j.audio.bytes>0);
 });
+
+test("Gemini híbrido entrega un turno por pausa y el siguiente por botón",async t=>{
+  const p=await abre(t),errores=[];p.on("pageerror",e=>errores.push(e.message));
+  await p.selectOption("#modoTurno","hibrido");await arranca(p);
+  assert.equal(await p.locator("#turnoManual").isDisabled(),true);
+  assert.equal(await p.locator("#turnoManual").textContent(),"He terminado de hablar");
+  await p.evaluate(()=>{
+    // Controlar los cuadros PCM, evitando mezclar el micrófono falso con la secuencia de esta prueba.
+    const handler=nodo.port.onmessage;nodo.port.onmessage=null;
+    window.cuadros=(n,v)=>{for(let k=0;k<n;k++)handler({data:new Int16Array(480).fill(v).buffer});};
+    sockets[0].recibe({serverContent:{turnComplete:true}});
+    cuadros(30,0);
+  });
+  assert.equal(await p.evaluate(()=>sockets[0].sent.some(x=>x.realtimeInput?.activityStart)),false);
+  await p.evaluate(()=>{cuadros(4,520);cuadros(80,0);});
+  assert.equal(await p.evaluate(()=>sockets[0].sent.filter(x=>x.realtimeInput?.activityEnd).length),1);
+  assert.equal(await p.locator("#turnoManual").isDisabled(),true);
+  await p.evaluate(()=>{sockets[0].recibe({serverContent:{turnComplete:true}});cuadros(4,520);});
+  assert.equal(await p.locator("#turnoManual").isEnabled(),true);
+  await p.click("#turnoManual");
+  await p.evaluate(()=>cuadros(80,0));
+  const testigo=await p.evaluate(()=>({fin:sockets[0].sent.filter(x=>x.realtimeInput?.activityEnd).length,
+    inicio:sockets[0].sent.filter(x=>x.realtimeInput?.activityStart).length,
+    aad:sockets[0].sent.find(x=>x.setup).setup.realtimeInputConfig.automaticActivityDetection.disabled}));
+  assert.deepEqual(testigo,{fin:2,inicio:2,aad:true});assert.deepEqual(errores,[]);
+  await p.click("#fin");
+});

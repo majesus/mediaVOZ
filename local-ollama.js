@@ -207,9 +207,9 @@ function motor(o){
   const W=o.ventana||root, fetchImpl=o.fetchImpl||undefined;
   let vivo=false, abort=null, historial=[], voz=Promise.resolve(), pendientes=0, escuchando=false;
   let reconoc=null, temporizador=null, finales="", vad=null;
-  const ciclo=new AbortController(), manual=o.modoTurno==="manual";
+  const ciclo=new AbortController(), manual=o.modoTurno==="manual", hibrido=o.modoTurno==="hibrido", conBoton=manual||hibrido;
   let faseManual="espera";
-  const fase=t=>{faseManual=t;if(manual&&o.alFaseManual)o.alFaseManual(t);};
+  const fase=t=>{faseManual=t;if(conBoton&&o.alFaseManual)o.alFaseManual(t);};
   const audio=new Set();
   const M={get hablando(){ return pendientes>0; },get pensando(){ return !!abort; },cerrando:false};
   const estado=t=>{ if(o.alEstado) o.alEstado(t); };
@@ -266,16 +266,19 @@ function motor(o){
       for(let i=e.resultIndex;i<e.results.length;i++){ const x=e.results[i]; if(x.isFinal) finales+=x[0].transcript+" "; else parcial+=x[0].transcript; }
       if(o.alParcial) o.alParcial((finales+parcial).trim());
       if(o.alVoz) o.alVoz();
-      if(!manual) clearTimeout(temporizador);
-      if(!manual&&finales.trim()&&!parcial) temporizador=setTimeout(()=>entrega(finales),cfg.pausaMs);
+      if(hibrido&&faseManual==="listo"&&(finales.trim()||parcial.trim())) fase("abierto");
+      if(!manual&&faseManual!=="procesando"){
+        clearTimeout(temporizador);
+        if(finales.trim()&&!parcial) temporizador=setTimeout(()=>entrega(finales),cfg.pausaMs);
+      }
     };
     r.onerror=e=>{
       if(e.error==="no-speech"||e.error==="aborted") return;
       if(o.alError) o.alError(new Error(e.error==="not-allowed"?"El navegador no permite el micrófono.":"Error del reconocimiento de voz: "+e.error));
     };
     r.onend=()=>{ if(vivo&&escuchando&&reconoc===r){
-      if(manual&&faseManual==="procesando"){ if(!finales.trim()) o.alIncidencia?.("turno_sin_transcripcion"); entrega(finales); }
-      else try{ r.start(); }catch(e){ if(manual){ o.alError?.(e); detenEscucha(); escucha(); } }
+      if(conBoton&&faseManual==="procesando"){ if(!finales.trim()) o.alIncidencia?.("turno_sin_transcripcion"); entrega(finales); }
+      else try{ r.start(); }catch(e){ if(conBoton){ o.alError?.(e); detenEscucha(); if(hibrido)fase("espera");else escucha(); } }
     } };
     r.start(); if(manual) fase("abierto");
   }
@@ -310,28 +313,30 @@ function motor(o){
     V.h=setInterval(()=>{
       an.getFloatTimeDomainData(datos); let q=0; for(const x of datos) q+=x*x; const rms=Math.sqrt(q/datos.length), t=Date.now();
       if(rms>0.02){ V.ultima=t; if(o.alVoz) o.alVoz();
-        if(!V.rec) try{grabaHttp(V,stream);}catch(e){o.alError?.(e);detenEscucha();}
+        if(!V.rec) try{grabaHttp(V,stream);if(hibrido)fase("abierto");}catch(e){o.alError?.(e);detenEscucha();if(hibrido)fase("espera");}
       }
-      else if(V.rec&&V.rec.state==="recording"&&t-V.ultima>cfg.pausaMs){ clearInterval(V.h); V.rec.stop(); }
+      else if(V.rec&&V.rec.state==="recording"&&t-V.ultima>cfg.pausaMs){ clearInterval(V.h); if(hibrido)fase("procesando"); V.rec.stop(); }
     },100);
   }
   function escucha(){
     if(!vivo) return;
     if(manual){ fase("listo"); estado("Pulse «Empezar a hablar» cuando esté listo."); return; }
+    if(hibrido) fase("listo");
     comienzaEscucha();
   }
   function comienzaEscucha(){
     escuchando=true; estado("Escuchando…");
-    const error=e=>{if(!vivo) return; o.alError?.(e); detenEscucha();if(manual) escucha();};
+    const error=e=>{if(!vivo) return; o.alError?.(e); detenEscucha();if(manual) escucha();else if(hibrido)fase("espera");};
     try{ if(cfg.stt==="http") void escuchaHttp().catch(error); else escuchaNavegador(); }
     catch(e){ error(e); }
   }
   M.abreTurno=()=>{if(!vivo||!manual||faseManual!=="listo")return;fase("espera");comienzaEscucha();};
   M.cierraTurno=()=>{
-    if(!vivo||!manual||faseManual!=="abierto") return;
+    if(!vivo||!conBoton||faseManual!=="abierto") return;
+    clearTimeout(temporizador); temporizador=null;
     fase("procesando"); estado("Transcribiendo el turno…");
     try{
-      if(vad?.rec?.state==="recording") vad.rec.stop();
+      if(vad?.rec?.state==="recording"){clearInterval(vad.h);vad.rec.stop();}
       else if(reconoc){
         reconoc.stop();
         // La API puede tardar en entregar el último resultado definitivo.

@@ -264,3 +264,42 @@ test("Ollama HTTP manual graba desde el inicio y solo transcribe al cerrar", asy
   assert.equal(estados.at(-1),"abierto");assert.equal(rec.state,"recording");assert.equal(stt,0);
   m.cierraTurno();await espera(35);assert.equal(stt,1);assert.equal(chat,2);assert.deepEqual(recibidos,["Texto del turno."]);m.detiene();
 });
+
+test("Ollama híbrido con STT del navegador: conserva la pausa automática y el botón se adelanta", async () => {
+  L.configura({ stt:"webspeech",tts:"speechsynthesis",pausaMs:120 });
+  const W=ventanaFalsa();
+  W.SpeechRecognition.prototype.stop=function(){this.onend?.();};
+  let chat=0; const frases=[], estados=[];
+  const m=L.motor({modoTurno:"hibrido",ventana:W,alFaseManual:f=>estados.push(f),alUsuario:t=>frases.push(t),instrucciones:()=>"",
+    fetchImpl:async()=>{chat++;return ndjson([chunk("De acuerdo."),fin]);}});
+  await m.inicia("Comience.");assert.equal(estados.at(-1),"listo");
+  W.reconocedores.at(-1).dice("La primera por pausa.");assert.equal(estados.at(-1),"abierto");
+  await espera(160);assert.equal(chat,2);assert.equal(estados.at(-1),"listo");
+  W.reconocedores.at(-1).dice("La segunda por botón.");m.cierraTurno();m.cierraTurno();
+  assert.equal(chat,3,"el botón entrega antes de esperar el temporizador");
+  await espera(160);
+  assert.deepEqual(frases,["La primera por pausa.","La segunda por botón."]);assert.equal(chat,3);
+  m.detiene();
+});
+
+test("Ollama híbrido con STT HTTP: el botón detiene la grabación antes del silencio", async () => {
+  L.configura({ stt:"http",sttUrl:"http://localhost:9001",tts:"speechsynthesis",pausaMs:1000 });
+  const W=ventanaFalsa(); W.FormData=FormData;
+  let stt=0;const estados=[],recibidos=[];
+  W.AudioContext=class{
+    createAnalyser(){return {getFloatTimeDomainData:a=>a.fill(.03)};}
+    createMediaStreamSource(){return {connect(){}};}
+    async close(){}
+  };
+  W.MediaRecorder=class{
+    constructor(){this.mimeType="audio/webm";this.state="inactive";}
+    start(){this.state="recording";}
+    stop(){this.state="inactive";this.ondataavailable({data:new Blob(["voz"])});this.onstop();}
+  };
+  const m=L.motor({modoTurno:"hibrido",ventana:W,obtenStream:async()=>({}),alFaseManual:f=>estados.push(f),alUsuario:t=>recibidos.push(t),instrucciones:()=>"",
+    fetchImpl:async(u)=>{if(u.endsWith("/audio/transcriptions")){stt++;return Response.json({text:"Prueba."});}return ndjson([chunk("De acuerdo."),fin]);}});
+  await m.inicia("Comience.");await espera(140);
+  assert.equal(estados.at(-1),"abierto");assert.equal(stt,0);
+  m.cierraTurno();m.cierraTurno();await espera(25);
+  assert.equal(stt,1);assert.deepEqual(recibidos,["Prueba."]);m.detiene();
+});
