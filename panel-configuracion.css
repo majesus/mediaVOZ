@@ -1,0 +1,114 @@
+/* Carcasa compartida de configuración: Live Lab y entrevistador. */
+.config-trigger, #config .config-close {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #171717;
+  font: 600 14px/1.35 Helvetica, Arial, sans-serif;
+  min-height: 44px;
+  padding: 8px 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.config-trigger:hover:not(:disabled), #config .config-close:hover:not(:disabled) {
+  background: transparent;
+  color: #c91820;
+}
+dialog.config-drawer {
+  position: fixed;
+  inset: 0 0 auto auto;
+  z-index: 20;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+  color: #171717;
+  background: #fff;
+  border: 0;
+  border-left: 1px solid #171717;
+  border-top: 5px solid #c91820;
+  border-radius: 0;
+  box-shadow: -18px 0 40px rgb(0 0 0 / 14%);
+  font: 14px/1.5 Helvetica, Arial, sans-serif;
+}
+dialog.config-drawer[open] { animation: config-entra .22s ease-out; }
+dialog.config-drawer::backdrop { background: rgb(0 0 0 / 40%); }
+html:has(dialog.config-drawer:modal) { overflow: hidden; }
+
+#config .config-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) 12px max(26px, env(safe-area-inset-left));
+  border-bottom: 1px solid #d6d6d6;
+  background: #fff;
+}
+#config .config-head h2 {
+  margin: 0;
+  color: #171717;
+  font: 400 28px/1.12 Helvetica, Arial, sans-serif;
+  letter-spacing: -.04em;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+#config .config-close { min-width: 64px; }
+#config .config-body {
+  padding: 0 max(26px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#config label { display: block; font-size: 12px; font-weight: 400; margin: 17px 0 0; }
+#config :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #aaa;
+  border-radius: 0;
+  background: #fff;
+  color: inherit;
+  margin: 6px 0;
+  padding: 10px;
+  font: 400 14px/1.35 Helvetica, Arial, sans-serif;
+}
+#config :is(input, select, textarea):disabled { background: #eee; color: #777; }
+#config small { font-size: 11px; font-weight: 400; color: #666; }
+#config .fila > *, #config .fila2 > * { min-width: 0; }
+#config :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #c91820;
+  outline-offset: 3px;
+}
+#config :is(input, select, textarea, button, summary) { scroll-margin-block: 84px 16px; }
+#config [hidden] { display: none !important; }
+@keyframes config-entra {
+  from { transform: translateX(28px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (max-width: 600px) {
+  #config .config-head {
+    padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
+  }
+  #config .config-body {
+    padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
+  }
+  #config .config-head h2 { font-size: clamp(22px, 6.5vw, 28px); }
+  #config .fila { grid-template-columns: minmax(0, 1fr) !important; gap: 0; }
+  #config :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.config-drawer[open] { animation: none; }
+}

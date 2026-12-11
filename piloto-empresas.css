@@ -57,12 +57,6 @@ nav button:hover:not(:disabled){background:#f4f4f4}
 .placeholder,#partial{font-size:12px;color:var(--muted)}footer{border-top:1px solid var(--line);padding-top:10px;margin-top:18px;font-size:10px;color:var(--muted)}
 .camera video{width:100%;max-height:160px;object-fit:contain;margin-top:15px;background:var(--panel)}.camera small{display:block;color:var(--muted);font-size:11px}
 #manual{padding-top:12px}#error{margin:10px 0 0;font-size:12px;color:var(--accent)}
-dialog{width:min(600px,calc(100% - 32px));max-height:90vh;border:1px solid var(--ink);border-top:5px solid var(--accent);padding:26px;background:white;box-shadow:none}
-dialog::backdrop{background:#0006}dialog h2{font-size:28px;letter-spacing:-.04em;margin:0}
-dialog label{display:block;font-size:12px;font-weight:700;margin-top:17px}
-dialog input,dialog select,dialog textarea{display:block;width:100%;border:1px solid #aaa;border-radius:0;background:white;margin:6px 0;padding:10px;font-size:14px}
-dialog small{font-size:11px;color:var(--muted);display:block}dialog input:disabled,dialog select:disabled,dialog textarea:disabled{background:#eee;color:#777}
-dialog h2,dialog label,dialog button,dialog input,dialog select,dialog textarea,dialog small{font-weight:400}
 #resetPrompt{margin-top:16px;font-size:12px}
 .protocol-field{margin:20px 0 8px;min-width:0}.protocol-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}.protocol-toolbar h3{font-size:12px;font-weight:700;margin:0}.protocol-toolbar button{font-size:11px;padding:6px 9px}.protocol-preview{max-height:360px;overflow:auto;border:1px solid #aaa;border-left:3px solid var(--accent);background:#fafafa;padding:16px 18px;font-size:12px;line-height:1.55;overflow-wrap:anywhere}.protocol-preview h4{font-size:11px;letter-spacing:.045em;text-transform:uppercase;color:var(--accent);font-weight:700;margin:16px 0 7px}.protocol-preview h4:first-child{margin-top:0}.protocol-preview p{margin:0 0 9px;color:var(--ink);font-size:inherit;line-height:inherit}.protocol-preview p:last-child{margin-bottom:0}dialog #prompt{font-size:12px;line-height:1.55;min-height:250px;resize:vertical}dialog #prompt[hidden],.protocol-preview[hidden]{display:none}
 body.busy #settings{pointer-events:none;opacity:.4}
@@ -76,7 +70,7 @@ body.busy #settings{pointer-events:none;opacity:.4}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:#be0f2e;border-radius:5px}
 ::-webkit-scrollbar-thumb:hover{background:#a40133}
-#log,dialog{scrollbar-gutter:stable}
+#log{scrollbar-gutter:stable}
 .storage-note{font-size:11px;color:var(--muted);margin:10px 0 0}
 .operations{margin-top:18px;border-top:1px solid var(--ink);padding-top:12px}
 .operations h3{font-size:12px;margin-bottom:7px}
@@ -88,8 +82,13 @@ body.busy #settings{pointer-events:none;opacity:.4}
 .db-tools{display:flex;gap:14px;align-items:center;margin-top:9px}.db-tools button{padding:7px 11px;font-size:12px}
 a.badge{text-decoration:none}a.badge:hover{color:var(--accent)}
 
-/* Configuración como panel lateral, igual que en el entrevistador: no oscurece la página ni la bloquea. */
-dialog#config{position:fixed;inset:0 0 0 auto;margin:0;width:min(560px,100vw);height:100vh;max-height:none;border:0;border-left:1px solid var(--ink);border-top:5px solid var(--accent);overflow:auto;box-shadow:-18px 0 40px rgba(0,0,0,.14);animation:cfgEntra .22s ease-out}
-@keyframes cfgEntra{from{transform:translateX(28px);opacity:0}to{transform:none;opacity:1}}
-@media(prefers-reduced-motion:reduce){dialog#config{animation:none}}
 #speaking.aviso{color:var(--accent);font-weight:700;max-width:34rem;text-align:center;line-height:1.4}
+
+#config .config-body > small{display:block}
+/* En móvil, las descargas y las palabras clave no deben ensanchar toda la página. */
+@media(max-width:820px){
+  .transcript>.panelhead{flex-direction:column;align-items:flex-start}
+  .transcript .exportrow{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;min-width:0}
+  .transcript .kw-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%;min-width:0;margin-inline:0}
+  .transcript .kw-ctl select{min-width:0;max-width:100%}
+}

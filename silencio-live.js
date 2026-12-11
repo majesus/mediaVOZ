@@ -3,8 +3,8 @@
 "use strict";
 const $=id=>document.getElementById(id);
 if(!window.Silencio||typeof requestStop!=="function") return;
-const cfg=$("config"),ref=$("resetPrompt");
-function campo(etq,id,vals,def){const l=document.createElement("label");l.textContent=etq;const s=document.createElement("select");s.id=id;for(const[v,t] of vals)s.add(new Option(t,v));s.value=def;l.append(s);cfg.insertBefore(l,ref);return s}
+const ref=$("resetPrompt");
+function campo(etq,id,vals,def){const l=document.createElement("label");l.textContent=etq;const s=document.createElement("select");s.id=id;for(const[v,t] of vals)s.add(new Option(t,v));s.value=def;l.append(s);ref.before(l);return s}
 const sec=a=>a.map(n=>[String(n),n+" s"]);
 campo("Silencio: preguntar si la persona sigue ahí tras (agentes conversacionales)","sil1",[["0","Desactivado"],...sec([8,12,15,20,30,45,60])],"15");
 campo("Silencio: despedirse y cerrar tras otros","sil2",sec([8,10,15,20,30,45]),"15");
