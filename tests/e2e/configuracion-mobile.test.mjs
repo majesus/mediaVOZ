@@ -165,3 +165,20 @@ test("la portada iguala los dos accesos en móvil sin ocupar todo el ancho", asy
     } finally { await p.close(); }
   }
 });
+
+test("Live Lab mantiene la navegación y muestra los controles al elegir cada caso en móvil",async()=>{
+  const p=await nav.newPage({viewport:{width:320,height:640}});
+  try{
+    await p.goto(srv.url+"/piloto-empresas.html");
+    for(const a of await p.locator("header a").all()) assert.ok(await a.isVisible());
+    for(const b of await p.locator("#cases button").all()){
+      await b.click();
+      assert.equal(await p.evaluate(()=>document.activeElement.id),"title");
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      for(const id of ["start","pause","stop"]){
+        const r=await p.locator("#"+id).boundingBox();
+        assert.ok(r.height>=44&&r.y>=0&&r.y+r.height<=640);
+      }
+    }
+  }finally{await p.close()}
+});
