@@ -84,6 +84,10 @@
   #ayudaOllama .pie{display:flex;justify-content:flex-end;gap:.5rem;padding:.8rem 1.5rem;border-top:1px solid var(--line)}
   #ayudaOllama .cerrar{background:none;color:var(--ink);border:0;font-size:1.4rem;line-height:1;padding:.1rem .5rem}
   #ayudaOllama .cerrar:hover:not(:disabled){background:var(--panel)}
+  @media(max-width:820px){
+    #sala .acciones button,#ajustesEstudio summary{min-height:44px}
+    #sala .consent input[type=checkbox]{width:20px;height:20px}
+  }
 </style>
 <style id="css-panel-configuracion">
 /* Carcasa compartida de configuración: Live Lab y entrevistador. */
@@ -244,7 +248,7 @@ html:has(dialog.config-drawer:modal) { overflow: hidden; }
   <p id="avisoBaseSala" class="small" aria-live="polite"></p>
   <div class="acciones"><button id="ini" disabled title="Marque la confirmación de consentimiento">Iniciar entrevista</button><button class="sec" id="fin" disabled>Finalizar</button><button class="sec" id="desc" disabled>Descargar transcripción</button><button class="sec" id="csv" disabled>Descargar CSV</button><button class="sec" id="irInf" disabled>Informe ↓</button><button class="sec" id="demo" type="button" title="Carga una conversación escrita a mano para probar el informe sin micrófono">Conversación de ejemplo</button></div>
   <div id="zonaTurno" class="acciones" hidden><button type="button" class="sec" id="turnoManual" disabled>Empezar a hablar</button><span id="estadoTurno" class="small" role="status"></span></div>
-  <p id="estado" style="margin-top:1rem"><i id="punto"></i><span id="txtEstado">En espera.</span><span id="reloj" style="margin-left:auto">00:00</span></p>
+  <p id="estado" style="margin-top:1rem"><i id="punto"></i><span id="txtEstado" role="status">En espera.</span><span id="reloj" style="margin-left:auto">00:00</span></p>
   <div id="ondasBox"><div id="ondas"></div><p id="ondasTxt" role="status" aria-live="polite"></p></div>
   <div id="log"><p class="vacio">Aquí aparecerá la conversación.</p></div>
   <div id="falt" class="small"></div>
@@ -1238,21 +1242,25 @@ const ABREV=/\b(?:Sr|Sra|Dr|Dra|Prof|etc|p\.ej|pág|núm)\.$/i;
 /* Separa frases completas de un búfer en streaming. «final» vacía el resto. */
 function splitSentences(buffer,final){
   const frases=[]; let resto=String(buffer||"");
-  for(;;){
-    const m=/^([\s\S]*?[.!?…]+["»”)\]]*)(\s+|$)/.exec(resto);
-    if(!m||(!final&&m[2]==="")) break;
-    const f=m[1].trim();
-    if(ABREV.test(f)&&!final) break;
+  // Una abreviatura no debe bloquear las frases completas que siguen.
+  const limites=/[.!?…]+["»”)\]]*(?:\s+|$)/g;
+  let desde=0;
+  for(const m of resto.matchAll(limites)){
+    const fin=m.index+m[0].length;
+    if(!final&&fin===resto.length&&!/\s$/.test(m[0])) break;
+    const f=resto.slice(desde,fin).trim();
+    if(ABREV.test(f)) continue;
     if(f.length>=2) frases.push(f);
-    resto=resto.slice(m[0].length);
+    desde=fin;
   }
+  resto=resto.slice(desde);
   if(final){ if(resto.trim().length) frases.push(resto.trim()); resto=""; }
   return {sentences:frases,rest:resto};
 }
 
 /* Prepara el texto para la voz: sin markdown ni acotaciones. */
 function speakable(texto){
-  return String(texto||"").replace(/\*+|_{2,}|`+|#+\s*/g,"").replace(/\([^)]{0,80}\)/g,"").replace(/\s+/g," ").trim();
+  return String(texto||"").replace(/\*+|_{2,}|`+|#+\s*/g,"").replace(/\(\s*(?:sonríe|ríe|risas?|suspira|asiente|pausa(?: breve| larga)?|silencio|tono [^)]{1,40})\s*\)/gi,"").replace(/\s+/g," ").trim();
 }
 
 /* Mensajes para Ollama: instrucciones + las últimas intervenciones (siempre empezando por una de la persona). */
@@ -1412,13 +1420,18 @@ function motor(o){
   const estado=t=>{ if(o.alEstado) o.alEstado(t); };
 
   /* ── Síntesis ── */
+  function falloVoz(e){
+    if(!vivo) return;
+    M.detiene();
+    (o.alFalloVoz||o.alError)?.(e);
+  }
   function vozNativa(texto){
     return new Promise(ok=>{
-      const s=W.speechSynthesis; if(!s){ ok(); return; }
+      const s=W.speechSynthesis; if(!s){ falloVoz(new Error("No hay síntesis de voz disponible. Elija otra voz o un servicio local.")); ok(); return; }
       const u=new W.SpeechSynthesisUtterance(texto); u.lang="es-ES";
       /* Se prefieren las voces instaladas en el equipo: las «online» envían el texto a un servicio en la nube. */
       const nat=s.getVoices()||[], el=elegirVoz(vocesSistema(W),cfg.vozSis); if(el){ u.voice=nat.find(x=>x.name===el.name)||null; if(el.lang) u.lang=el.lang; }
-      u.onend=u.onerror=()=>ok(); s.speak(u);
+      u.onend=()=>ok(); u.onerror=()=>{ falloVoz(new Error("No se pudo reproducir la voz. Revise la salida de audio y la voz seleccionada.")); ok(); }; s.speak(u);
     });
   }
   async function vozHttp(texto){
@@ -1437,7 +1450,7 @@ function motor(o){
   function encola(frase){
     const t=speakable(frase); if(!t) return;
     pendientes++;
-    voz=voz.then(async()=>{ if(!vivo) return; try{ if(cfg.tts==="http") await vozHttp(t); else await vozNativa(t); }catch(e){ if(vivo&&o.alError) o.alError(e); } }).finally(()=>{ pendientes--; });
+    voz=voz.then(async()=>{ if(!vivo) return; estado("El asistente habla…"); try{ if(cfg.tts==="http") await vozHttp(t); else await vozNativa(t); }catch(e){ falloVoz(e); } }).finally(()=>{ pendientes--; });
   }
 
   /* ── Reconocimiento ── */
@@ -1471,11 +1484,11 @@ function motor(o){
     };
     r.onerror=e=>{
       if(e.error==="no-speech"||e.error==="aborted") return;
-      if(o.alError) o.alError(new Error(e.error==="not-allowed"?"El navegador no permite el micrófono.":"Error del reconocimiento de voz: "+e.error));
+      falloVoz(new Error(["not-allowed","service-not-allowed"].includes(e.error)?"Permita el micrófono y el reconocimiento de voz en el navegador o elija transcripción local.":"Error del reconocimiento de voz: "+e.error));
     };
     r.onend=()=>{ if(vivo&&escuchando&&reconoc===r){
       if(conBoton&&faseManual==="procesando"){ if(!finales.trim()) o.alIncidencia?.("turno_sin_transcripcion"); entrega(finales); }
-      else try{ r.start(); }catch(e){ if(conBoton){ o.alError?.(e); detenEscucha(); if(hibrido)fase("espera");else escucha(); } }
+      else try{ r.start(); }catch(e){ falloVoz(e); }
     } };
     r.start(); if(manual) fase("abierto");
   }
@@ -1523,7 +1536,7 @@ function motor(o){
   }
   function comienzaEscucha(){
     escuchando=true; estado("Escuchando…");
-    const error=e=>{if(!vivo) return; o.alError?.(e); detenEscucha();if(manual) escucha();else if(hibrido)fase("espera");};
+    const error=falloVoz;
     try{ if(cfg.stt==="http") void escuchaHttp().catch(error); else escuchaNavegador(); }
     catch(e){ error(e); }
   }
@@ -1552,7 +1565,7 @@ function motor(o){
     try{
       await streamChat({url:cfg.url,model:cfg.modelo,think:cfg.think,signal:ac.signal,fetchImpl,
         messages:buildMessages({instructions:o.instrucciones(),history:historial,turns:cfg.turnos}),
-        onToken:t=>{ total+=t; buf+=t; const r=splitSentences(buf,false); buf=r.rest; r.sentences.forEach(encola); if(o.alAsistente) o.alAsistente(t); estado("El asistente habla…"); }});
+        onToken:t=>{ total+=t; buf+=t; const r=splitSentences(buf,false); buf=r.rest; r.sentences.forEach(encola); if(o.alAsistente) o.alAsistente(t); }});
       splitSentences(buf,true).sentences.forEach(encola);
     }catch(e){
       abort=null;
@@ -1572,6 +1585,7 @@ function motor(o){
   M.inicia=texto=>{ vivo=true; historial=[]; return responde(texto||"Inicia la entrevista."); };
   M.aviso=texto=>responde(texto);
   M.detiene=()=>{
+    if(ciclo.signal.aborted) return;
     vivo=false; fase("espera"); ciclo.abort(); if(abort) abort.abort(); detenEscucha();
     for(const a of audio){ if(a.fuente) try{ a.fuente.stop(); }catch(e){} a.resuelve?.(); a.ctx.close().catch(()=>{}); }
     audio.clear();
@@ -1662,6 +1676,7 @@ function crea(o){
     umbralMin:NIVEL[o.nivel]||NIVEL.normal,hang:o.hang||500,maxTurno:o.maxTurno||40000,pre:8};
   const rms=b=>{const v=new Int16Array(b);let q=0;for(let i=0;i<v.length;i++){const d=v[i]/32768;q+=d*d}return Math.sqrt(q/Math.max(1,v.length))};
   const sil=b=>new ArrayBuffer(b.byteLength);
+  M.reinicia=()=>Object.assign(M,{abierta:false,cuenta:0,hasta:0,desde:0,previo:[],bloqueada:false,calma:0});
   M.proceso=(buf,agente)=>{
     const t=performance.now(),r=rms(buf),d=buf.byteLength/32,thr=Math.max(M.umbralMin,M.floor*2.5)*(agente?1.5:1),voz=r>thr;
     M.ultimo=r; M.umbral=thr;
@@ -2200,9 +2215,13 @@ function conecta(tk){
   clearTimeout(esperaSetup);
   esperaSetup=setTimeout(()=>{if(id===epoca&&ws===mio) falloSocket(mio,{code:1006,reason:"No se confirmó la conexión a tiempo."});},20000);
   mio.onopen=()=>mio.send(JSON.stringify(setupMsg()));
-  mio.onmessage=async ev=>{
-    const m=JSON.parse(typeof ev.data==="string"?ev.data:await ev.data.text());
+  // Decodificación síncrona para conservar el orden incluso si llega un cierre inmediato.
+  mio.binaryType="arraybuffer";
+  const decoder=new TextDecoder();
+  mio.onmessage=ev=>{
     if(ws!==mio) return;
+    try{
+    const m=JSON.parse(typeof ev.data==="string"?ev.data:decoder.decode(ev.data));
     if(m.error){ const d=Cuota.http(Number(m.error.code)||0,m.error.message||"desconocido",{modelo:$("modelo").value.trim(),fase:"conversación"}); parar("Error del proveedor.",d); return; }
     if(m.setupComplete){ clearTimeout(esperaSetup); abriendo=false; ultimoOkWs=Date.now(); reconectando=false; if(!empezado){ empezado=true; empezar(minSes); } else{ evento("conexion_recuperada"); estado("En directo. "+(manual()?"Pulse para abrir su turno.":"Hable con normalidad."),true); if(conBoton()){TH?.reinicia();faseUsuario("listo");} } }
     if(m.sessionResumptionUpdate?.resumable&&m.sessionResumptionUpdate.newHandle) handleSes=m.sessionResumptionUpdate.newHandle;
@@ -2219,6 +2238,7 @@ function conecta(tk){
     if(!c.interrupted) for(const p of c.modelTurn?.parts||[]) if(p.inlineData?.mimeType?.startsWith("audio/pcm")) reproduce(p.inlineData.data);
     if(c.turnComplete){ textoTurno=""; if(cerrando && activo){ activo=false; const resto=Math.max(0,(siguiente-ctxOut.currentTime))*1000; esperaDespedida=setTimeout(()=>parar("Entrevista finalizada tras la despedida.",null,"completada_por_despedida"),resto+1200); }
       else if(goAwayPend&&activo) reconecta(0); else if(conBoton()&&activo&&faseTurno!=="abierto"){ TH?.reinicia();faseUsuario("listo"); } }
+  }catch{ if(ws===mio) parar("Entrevista interrumpida. No se pudo procesar la respuesta de voz."); }
   };
   mio.onerror=()=>{ if(ws===mio) estado("Error de conexión con Google.",activo); };
   mio.onclose=ev=>falloSocket(mio,ev);
@@ -2257,7 +2277,7 @@ async function iniciar(){
   if(leyendoBase){estado("Espere a que termine de leerse el archivo o pulse «Quitar documento».");return;}
   if(Local.activo()) return iniciarLocal();
   const clave=$("clave").value.trim();
-  if(!clave){ estado("Introduzca su clave de Gemini."); return; }
+  if(!clave){ estado("Introduzca su clave de Gemini."); $("clave").focus(); return; }
   const id=preparaInicio("Conectando…");
   try{
     ctxOut=new AudioContext({sampleRate:24000}); ctxIn=new AudioContext({sampleRate:16000});
@@ -2483,6 +2503,7 @@ async function iniciarLocal(){
       alAsistente:t=>{ anota("IA",t); textoTurno+=t; const ci=$("cierre").value.trim(); if(ci&&!cerrando&&norm(textoTurno).includes(norm(ci))){ cerrando=true; MOT&&(MOT.cerrando=true); } },
       alTurno:()=>{ textoTurno=""; if(cerrando&&activo){ activo=false; esperaDespedida=setTimeout(()=>parar("Entrevista finalizada tras la despedida.",null,"completada_por_despedida"),800); } },
       alEstado:t=>{ if(activo) estado(t,true); },
+      alFalloVoz:e=>{ if(id===epoca){ evento("fallo_voz_local"); parar("Entrevista interrumpida. "+e.message); } },
       alError:(e,parcial)=>{ if(id!==epoca) return; evento(parcial?"respuesta_local_parcial":"incidencia_motor_local"); if(parcial){ anota("IA"," [respuesta interrumpida]"); textoTurno=""; cerrando=false; if(MOT) MOT.cerrando=false; } estado("Incidencia: "+e.message,true); }
     });
     abriendo=false; empezarLocal(min);
