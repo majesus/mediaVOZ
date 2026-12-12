@@ -36,6 +36,7 @@ CASES.forEach((c,i)=>{const b=document.createElement('button'),ico=document.crea
   }
 };$('cases').append(b)});
 $('prov').addEventListener('change',()=>{const ir=$('prov').value==='ollama';$('provIr').hidden=!ir;if(ir)$('prov').value='google'});
+PanelConfiguracion.avisaOllamaMovil($('prov'));
 $('provAbre').onclick=()=>{GeminiLive.ajustes.guarda({proveedor:'ollama'});location.href='entrevistador-voz/entrevistador.html'};
 const panelCfg=PanelConfiguracion.conecta({
   panel:$('config'), boton:$('settings'),
