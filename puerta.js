@@ -16,6 +16,7 @@ function crea(o){
     umbralMin:NIVEL[o.nivel]||NIVEL.normal,hang:o.hang||500,maxTurno:o.maxTurno||40000,pre:8};
   const rms=b=>{const v=new Int16Array(b);let q=0;for(let i=0;i<v.length;i++){const d=v[i]/32768;q+=d*d}return Math.sqrt(q/Math.max(1,v.length))};
   const sil=b=>new ArrayBuffer(b.byteLength);
+  M.reinicia=()=>Object.assign(M,{abierta:false,cuenta:0,hasta:0,desde:0,previo:[],bloqueada:false,calma:0});
   M.proceso=(buf,agente)=>{
     const t=performance.now(),r=rms(buf),d=buf.byteLength/32,thr=Math.max(M.umbralMin,M.floor*2.5)*(agente?1.5:1),voz=r>thr;
     M.ultimo=r; M.umbral=thr;
