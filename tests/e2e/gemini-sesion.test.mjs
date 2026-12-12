@@ -113,3 +113,31 @@ test("ambas pantallas ofrecen los mismos modelos y voces (núcleo común)", asyn
   assert.ok(live.modelos.length >= 5);
   await ctx.close();
 });
+
+test("Live Lab silencia el dispositivo, reanuda y libera el micrófono al finalizar",async()=>{
+  const ctx=await nav.newContext({permissions:["microphone"]});
+  try{
+    await gemini(ctx);
+    await ctx.addInitScript(()=>{
+      const media=navigator.mediaDevices, get=media.getUserMedia.bind(media);
+      media.getUserMedia=async opts=>{
+        const stream=await get(opts);
+        window.pista=stream.getAudioTracks()[0];
+        return stream;
+      };
+    });
+    const p=await ctx.newPage();
+    await p.goto(srv.url+"/piloto-empresas.html");
+    await p.evaluate(()=>document.getElementById("key").value="AIzaPRUEBA");
+    await p.click("#start");
+    await p.click("#pause");
+    assert.equal(await p.evaluate(()=>pista.enabled),false);
+    await p.click("#pause");
+    assert.equal(await p.evaluate(()=>pista.enabled),true);
+    await p.click("#stop");
+    assert.equal(await p.evaluate(()=>pista.readyState),"ended");
+    await p.evaluate(()=>__servidor({setupComplete:{}}));
+    assert.equal(await p.isDisabled("#pause"),true);
+    assert.match(await p.textContent("#connection"),/Finalizando|En espera/);
+  }finally{await ctx.close()}
+});
