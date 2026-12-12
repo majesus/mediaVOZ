@@ -303,3 +303,36 @@ test("Ollama híbrido con STT HTTP: el botón detiene la grabación antes del si
   m.cierraTurno();m.cierraTurno();await espera(25);
   assert.equal(stt,1);assert.deepEqual(recibidos,["Prueba."]);m.detiene();
 });
+
+test("una abreviatura no retrasa la primera frase ni se pronuncia aislada al terminar",()=>{
+  const texto="La Dra. García pregunta. ¿Me oye? Falta";
+  assert.deepEqual(L.splitSentences(texto,false),{sentences:["La Dra. García pregunta.","¿Me oye?"],rest:"Falta"});
+  assert.deepEqual(L.splitSentences(texto,true).sentences,["La Dra. García pregunta.","¿Me oye?","Falta"]);
+});
+
+test("el permiso denegado termina la escucha sin reiniciar el reconocedor",async()=>{
+  L.configura({stt:"browser",tts:"browser"});
+  const W=ventanaFalsa(), errores=[];
+  const m=L.motor({ventana:W, instrucciones:()=>"S", fetchImpl:async()=>ndjson([chunk("Hola."),fin]), alFalloVoz:e=>errores.push(e.message)});
+  await m.inicia();
+  const r=W.reconocedores[0], finAnterior=r.onend;
+  r.onerror({error:"not-allowed"});
+  finAnterior();
+  assert.equal(r.activo,false);
+  assert.match(errores[0],/micrófono/);
+});
+
+test("un fallo de síntesis impide declarar completado un turno inaudible",async()=>{
+  const W=ventanaFalsa(), errores=[];
+  W.speechSynthesis.speak=u=>u.onerror();
+  let turnos=0;
+  const m=L.motor({ventana:W, instrucciones:()=>"S", fetchImpl:async()=>ndjson([chunk("Adiós."),fin]), alFalloVoz:e=>errores.push(e.message),alTurno:()=>turnos++});
+  await m.inicia();
+  assert.equal(turnos,0);
+  assert.equal(W.reconocedores.length,0);
+  assert.match(errores[0],/voz/);
+});
+
+test("la síntesis conserva precios y condiciones entre paréntesis",()=>{
+  assert.equal(L.speakable("Cuesta 3,20 € (pack de 4). (pausa breve) ¿Le interesa?"),"Cuesta 3,20 € (pack de 4). ¿Le interesa?");
+});
