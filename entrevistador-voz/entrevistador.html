@@ -61,6 +61,16 @@
   /* Ayuda de Ollama (modal) */
   .ayudaLink{background:none;border:0;padding:0;color:var(--acc);font:600 12.5px Helvetica,Arial,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
   .ayudaLink:hover:not(:disabled){background:none;color:var(--ink)}
+  #ayudaWhisper{box-sizing:border-box;width:min(620px,94vw);max-height:88dvh;padding:0;border:0;border-top:3px solid var(--acc);background:#fff;color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.28)}
+  #ayudaWhisper::backdrop{background:rgba(23,23,23,.55)}
+  #ayudaWhisper .cab{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.9rem 1rem;background:#fff;border-bottom:1px solid var(--line);z-index:1}
+  #ayudaWhisper h2{margin:0;font-size:1.15rem;letter-spacing:-.02em}
+  #ayudaWhisper .cuerpo{padding:.35rem 1rem 1rem;overflow-wrap:anywhere}
+  #ayudaWhisper ol{padding-left:1.45rem}
+  #ayudaWhisper li{margin:.45rem 0}
+  #ayudaWhisper pre{max-width:100%;padding:.6rem;overflow:auto;background:var(--panel);border:1px solid var(--line);font-size:.77rem;white-space:pre-wrap;overflow-wrap:anywhere}
+  #ayudaWhisper summary{cursor:pointer;font-weight:700}
+  #whisperAbre{background:transparent;color:var(--ink);border:0;text-align:left;text-decoration:underline;text-underline-offset:.2em;font-size:.83rem}
   #ayudaOllama{width:min(680px,94vw);max-height:90vh;padding:0;border:0;border-top:3px solid var(--acc);background:#fff;color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.28)}
   #ayudaOllama::backdrop{background:rgba(23,23,23,.55)}
   #ayudaOllama .cab{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;padding:1.2rem 1.5rem .6rem}
@@ -295,6 +305,7 @@ html:has(dialog.config-drawer:modal) { overflow: hidden; }
         <div><label for="sttTipo">Reconocimiento de voz (STT)</label><select id="sttTipo"><option value="webspeech" selected>Navegador (Chrome o Edge)</option><option value="http">Servidor local compatible con OpenAI</option></select></div>
         <div><label for="ttsTipo">Síntesis de voz (TTS)</label><select id="ttsTipo"><option value="speechsynthesis" selected>Voces instaladas en el sistema</option><option value="http">Servidor local compatible con OpenAI</option></select></div>
       </div>
+      <button type="button" id="whisperAbre" aria-haspopup="dialog" aria-controls="ayudaWhisper">Cómo activar Whisper</button>
       <div id="ttsSis"><label for="ttsVozSis">Voz del sistema <small>(la que lee las respuestas del asistente)</small></label>
         <div class="fila" style="grid-template-columns:1fr auto"><select id="ttsVozSis"></select><button type="button" class="sec" id="ttsProbar">Probar voz</button></div>
         <p id="ttsVozNota" class="small"></p></div>
@@ -411,6 +422,35 @@ html:has(dialog.config-drawer:modal) { overflow: hidden; }
     <div class="nota"><b>Privacidad.</b> El texto de la conversación no sale de su equipo. El reconocimiento de voz del navegador, en Chrome, sí envía el audio a Google; para que nada salga, utilice un servidor de transcripción local compatible con OpenAI.</div>
   </div>
   <div class="pie"><button type="button" class="sec" id="ayCierra2">Cerrar</button></div>
+</dialog>
+
+<dialog id="ayudaWhisper" aria-labelledby="whisperTitulo">
+  <div class="cab">
+    <h2 id="whisperTitulo">Cómo activar Whisper</h2>
+    <form method="dialog"><button class="sec" type="submit" autofocus>Cerrar</button></form>
+  </div>
+  <div class="cuerpo">
+    <p>Whisper transcribe en su equipo, sin tarifa por minuto. En el entrevistador con Ollama solo cambia el reconocimiento de voz. No altera el modelo de conversación ni la voz de salida.</p>
+    <ol>
+      <li><strong>Arranque el servidor local.</strong> Instale <a href="https://speaches.ai/installation/" target="_blank" rel="noopener noreferrer">Speaches</a> en el mismo ordenador que usa para abrir mediaVOZ. No se detecta ni se arranca automáticamente.</li>
+      <li><strong>Conéctelo en Configuración.</strong> Elija <b>Ollama → Reconocimiento de voz → Servidor local compatible con OpenAI</b>. Si usa el ejemplo de abajo, ponga <code>http://127.0.0.1:8001/v1</code> en «Dirección del STT». Con otro servidor, utilice su dirección base terminada en <code>/v1</code>. Si Chrome pide permiso de red local, autorícelo solo para el sitio que está usando.</li>
+      <li><strong>Elija el modelo y haga una prueba.</strong> Pegue uno de estos identificadores de Speaches en «Modelo del STT». Empiece con Small y un audio ficticio. Si la primera carga tarda más de 30 segundos, compruebe primero el modelo con un archivo corto desde el servidor local.</li>
+    </ol>
+    <ul aria-label="Modelos de Whisper">
+      <li><b>Small</b>, para comprobar la conexión: <code>Systran/faster-whisper-small</code>.</li>
+      <li><b>Turbo</b>, para reducir la espera entre turnos: <code>deepdml/faster-whisper-large-v3-turbo-ct2</code>.</li>
+      <li><b>Large v3</b>, para comparar con audio difícil: <code>Systran/faster-whisper-large-v3</code>.</li>
+    </ul>
+    <p class="small"><a href="https://github.com/openai/whisper#available-models-and-languages" target="_blank" rel="noopener noreferrer">Memoria orientativa de Whisper original</a>: Small ≈2 GB, Turbo ≈6 GB y Large v3 ≈10 GB. Los tres están por debajo de 24 GB por separado; compruebe la memoria libre si Ollama también utiliza la GPU.</p>
+    <p><strong>¿Cuándo aparece el texto?</strong> Al acabar el turno: por pausa en automático o al pulsar «He terminado de hablar» en los modos con botón. Esta opción no muestra texto provisional mientras usted habla.</p>
+    <details>
+      <summary>Ejemplo para Windows con Docker y GPU NVIDIA</summary>
+      <p>Con Docker Desktop y GPU habilitada en WSL 2, ejecute esto en PowerShell. Si abre mediaVOZ desde otro sitio, sustituya <code>https://majesus.github.io</code> por el origen de esa página, sin la ruta.</p>
+      <pre><code>'ALLOW_ORIGINS=["https://majesus.github.io"]' | Set-Content -Encoding ascii whisper.env
+docker run --rm -d --name mediavoz-whisper --gpus all -p 127.0.0.1:8001:8000 --env-file .\whisper.env -v mediavoz-whisper-cache:/home/ubuntu/.cache/huggingface/hub ghcr.io/speaches-ai/speaches:latest-cuda</code></pre>
+      <p>Para parar solo este servidor: <code>docker stop mediavoz-whisper</code>.</p>
+    </details>
+  </div>
 </dialog>
 
 <script>
@@ -2418,6 +2458,12 @@ function aplicaProveedor(){
   if(a.proveedor&&$("prov").value!==a.proveedor) $("prov").value=a.proveedor; }
 const guardaProveedor=()=>{ const c=leeLocal(); GeminiLive.ajustes.guarda({proveedor:c.proveedor,local:{url:c.url,modelo:c.modelo,stt:c.stt,sttUrl:c.sttUrl,sttModelo:c.sttModelo,tts:c.tts,ttsUrl:c.ttsUrl,ttsModelo:c.ttsModelo,ttsVoz:c.ttsVoz,vozSis:c.vozSis}}); };
 for(const id of LOCAL_CAMPOS) $(id).addEventListener("change",()=>{ aplicaProveedor(); guardaProveedor(); });
+/* Ayuda informativa de Whisper: no cambia ni guarda parámetros. */
+{
+  const ayuda = $("ayudaWhisper"), abrir = $("whisperAbre");
+  abrir.addEventListener("click", () => { if (!ayuda.open) ayuda.showModal(); });
+  ayuda.addEventListener("close", () => abrir.focus());
+}
 /* Ayuda de Ollama: modal con instalación, modelo, permiso de origen y comprobación. */
 { const d=$("ayudaOllama"); if(d){
   const so0=/Win/i.test(navigator.platform||navigator.userAgent)?"win":/Mac/i.test(navigator.platform||"")?"mac":/Linux|X11/i.test(navigator.platform||navigator.userAgent)?"lin":"win";
