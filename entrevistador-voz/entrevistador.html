@@ -236,6 +236,51 @@ html:has(dialog.config-drawer:modal) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   dialog.config-drawer[open] { animation: none; }
 }
+
+/* Aviso contextual por dispositivo; no cambia el diseño del panel. */
+dialog.aviso-ollama-movil {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  max-height: 85dvh;
+  overflow: auto;
+  padding: clamp(16px, 5vw, 25px);
+  border: 0;
+  border-top: 4px solid #c91820;
+  border-radius: 0;
+  background: #fff;
+  color: #171717;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 28%);
+  font: 14px/1.5 Helvetica, Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+dialog.aviso-ollama-movil::backdrop { background: rgb(0 0 0 / 48%); }
+.aviso-ollama-movil .aviso-etiqueta {
+  margin: 0 0 5px;
+  color: #a51419;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.aviso-ollama-movil h2 {
+  margin: 0 0 10px;
+  font: 600 21px/1.2 Helvetica, Arial, sans-serif;
+  letter-spacing: -.025em;
+  text-transform: none;
+}
+.aviso-ollama-movil p { margin: 0 0 12px; color: #373737; }
+.aviso-ollama-movil .aviso-acciones { display: grid; gap: 7px; margin-top: 16px; }
+.aviso-ollama-movil button {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #171717;
+  border-radius: 0;
+  font: 600 13px/1.35 Helvetica, Arial, sans-serif;
+}
+.aviso-ollama-movil button.aviso-volver { background: #171717; color: #fff; }
+.aviso-ollama-movil button.aviso-seguir { background: #fff; color: #171717; }
+.aviso-ollama-movil button:focus-visible { outline: 2px solid #c91820; outline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -509,7 +554,60 @@ docker run --rm -d --name mediavoz-whisper --gpus all -p 127.0.0.1:8001:8000 --e
     panel.addEventListener("close", () => estado(panel.open));
     return { abre, cierra };
   }
-  root.PanelConfiguracion = Object.freeze({ conecta });
+  // Use device signals, not viewport width (a narrow desktop window can run Ollama).
+  function dispositivoMovil(n = root.navigator) {
+    return n.userAgentData?.mobile === true ||
+      /Android|iPhone|iPad|iPod/i.test(n.userAgent ?? "") ||
+      /Android|iOS|iPadOS/i.test(n.userAgentData?.platform ?? "") ||
+      (n.platform === "MacIntel" && n.maxTouchPoints > 1);
+  }
+
+  function avisaOllamaMovil(selector) {
+    if (!dispositivoMovil()) return;
+    let anterior = selector.value, continuar = false, aviso;
+    function abrir() {
+      if (!aviso) {
+        aviso = document.createElement("dialog");
+        aviso.className = "aviso-ollama-movil";
+        aviso.setAttribute("aria-labelledby", "avisoOllamaTitulo");
+        aviso.setAttribute("aria-describedby", "avisoOllamaTexto");
+        aviso.innerHTML = '<p class="aviso-etiqueta">Proveedor local</p>' +
+          '<h2 id="avisoOllamaTitulo">Ollama en móvil o tableta</h2>' +
+          '<p id="avisoOllamaTexto">En mediaVOZ, Ollama y Whisper local necesitan un servidor en el mismo dispositivo. La dirección local de tu móvil no llega a tu ordenador, ni siquiera si están en la misma red wifi.</p>' +
+          '<p>Usa Gemini Live en el móvil, o abre mediaVOZ en el ordenador donde tienes Ollama.</p>' +
+          '<div class="aviso-acciones"><button type="button" class="aviso-volver">Volver a la configuración</button>' +
+          '<button type="button" class="aviso-seguir">Ya tengo el servidor en este dispositivo</button></div>';
+        document.body.append(aviso);
+        const volver = aviso.querySelector(".aviso-volver");
+        volver.addEventListener("click", () => aviso.close());
+        aviso.querySelector(".aviso-seguir").addEventListener("click", () => {
+          continuar = true;
+          aviso.close();
+          try {
+            selector.value = "ollama";
+            selector.dispatchEvent(new Event("change", { bubbles: true }));
+          } finally {
+            continuar = false;
+          }
+        });
+        aviso.addEventListener("close", () => selector.focus({ preventScroll: true }));
+      }
+      if (!aviso.open) aviso.showModal();
+      aviso.querySelector(".aviso-volver").focus({ preventScroll: true });
+    }
+    selector.addEventListener("change", e => {
+      if (selector.value === "ollama" && !continuar) {
+        e.stopImmediatePropagation();
+        selector.value = anterior;
+        abrir();
+      }
+    }, { capture: true });
+    // Listen after the app's own change handlers. Live Lab resets its selector to
+    // Google when showing the separate action that opens the interviewer.
+    selector.addEventListener("change", () => { anterior = selector.value; });
+  }
+
+  root.PanelConfiguracion = Object.freeze({ conecta, avisaOllamaMovil });
 })(globalThis);
 </script>
 <script>
@@ -2467,6 +2565,7 @@ function aplicaProveedor(){
   if(a.proveedor&&$("prov").value!==a.proveedor) $("prov").value=a.proveedor; }
 const guardaProveedor=()=>{ const c=leeLocal(); GeminiLive.ajustes.guarda({proveedor:c.proveedor,local:{url:c.url,modelo:c.modelo,stt:c.stt,sttUrl:c.sttUrl,sttModelo:c.sttModelo,tts:c.tts,ttsUrl:c.ttsUrl,ttsModelo:c.ttsModelo,ttsVoz:c.ttsVoz,vozSis:c.vozSis}}); };
 for(const id of LOCAL_CAMPOS) $(id).addEventListener("change",()=>{ aplicaProveedor(); guardaProveedor(); });
+PanelConfiguracion.avisaOllamaMovil($("prov"));
 /* Ayuda informativa de Whisper: no cambia ni guarda parámetros. */
 {
   const ayuda = $("ayudaWhisper"), abrir = $("whisperAbre");
