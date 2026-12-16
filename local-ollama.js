@@ -206,7 +206,7 @@ async function llamaTexto(prompt,schema,opc){
 /* ───────── Motor de entrevista (navegador) ─────────
    Turnos por relevo, sin interrupción: la persona habla → se transcribe → Ollama responde en streaming → se sintetiza frase a frase →
    al terminar la voz se vuelve a escuchar. El reconocimiento se detiene mientras habla el asistente, de modo que no se transcribe a sí mismo.
-   o: {instrucciones(), alUsuario(texto), alAsistente(trozo), alParcial(texto), alVoz(), alTurno(texto), alEstado(texto), alError(error), obtenStream(), ventana, fetchImpl} */
+   o: {instrucciones(), alUsuario(texto), alAsistente(trozo), alParcial(texto), alVoz(), alTurno(texto), alEstado(texto), alError(error), obtenStream(), opciones() (opciones de Ollama, p. ej. num_ctx), ventana, fetchImpl} */
 function motor(o){
   const W=o.ventana||root, fetchImpl=o.fetchImpl||undefined;
   let vivo=false, abort=null, historial=[], voz=Promise.resolve(), pendientes=0, escuchando=false;
@@ -362,7 +362,7 @@ function motor(o){
     const ac=abort=new AbortController(); estado("El asistente piensa…");
     let buf="", total="";
     try{
-      await streamChat({url:cfg.url,model:cfg.modelo,think:cfg.think,signal:ac.signal,fetchImpl,
+      await streamChat({url:cfg.url,model:cfg.modelo,think:cfg.think,signal:ac.signal,fetchImpl,options:o.opciones?o.opciones():undefined,
         messages:buildMessages({instructions:o.instrucciones(),history:historial,turns:cfg.turnos}),
         onToken:t=>{ total+=t; buf+=t; const r=splitSentences(buf,false); buf=r.rest; r.sentences.forEach(encola); if(o.alAsistente) o.alAsistente(t); }});
       splitSentences(buf,true).sentences.forEach(encola);
