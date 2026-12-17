@@ -317,7 +317,7 @@ html:has(dialog.config-drawer:modal) { overflow: hidden; }
     <p class="small" id="provNota" role="note"></p>
   </div>
   <div id="filaGemini">
-    <div><label for="modelo">Modelo de conversación</label><select id="modelo"><option value="gemini-4-live">gemini-4-live</option><option value="gemini-3.8-live" selected>gemini-3.8-live</option><option value="gemini-3.8-live-extended-thinking">gemini-3.8-live-extended-thinking</option><option value="gemini-3.1-flash-live-preview">gemini-3.1-flash-live-preview</option><option value="gemini-2.5-flash-native-audio-preview-12-2025">gemini-2.5-flash-native-audio-preview-12-2025</option></select></div>
+    <div><label for="modelo">Modelo de conversación</label><select id="modelo"><option value="gemini-3.8-live" selected>gemini-3.8-live</option><option value="gemini-3.8-live-extended-thinking">gemini-3.8-live-extended-thinking</option><option value="gemini-3.1-flash-live-preview">gemini-3.1-flash-live-preview</option><option value="gemini-2.5-flash-native-audio-preview-12-2025">gemini-2.5-flash-native-audio-preview-12-2025</option></select></div>
     <div><label for="voz">Voz</label><select id="voz"><option>Kore</option><option>Aoede</option><option>Puck</option><option>Charon</option><option>Zephyr</option></select></div>
   </div>
   <div class="asist" id="asist">
@@ -1315,14 +1315,24 @@ root.Cuota={cierre,http,esperaDe,pausa,enPausa,motivoPausa,levanta,texto,muestra
 (function(root){
 "use strict";
 
-/* Orden de presentación en los desplegables. Cada pantalla conserva su modelo por defecto. */
+/* Modelos de conversación. Contrastado con la documentación de Google (ai.google.dev, modelos y obsolescencias, 17-12-2026):
+   gemini-3.8-live es el modelo por defecto de la Live API; gemini-3.8-live-extended-thinking, el recomendado para más razonamiento;
+   gemini-3.1-flash-live-preview y gemini-2.5-flash-native-audio-preview-12-2025 figuran como anteriores, con retirada prevista desde el 17-11-2026
+   y sustituto gemini-3.8-live (el 2.5 solo sigue servido, «hasta nuevo aviso», a quien lo usó antes).
+   gemini-4-live no aparece en la documentación oficial; se conserva porque la Live API lo acepta según informes de la comunidad. */
+const MODELO_INICIAL="gemini-3.8-live";
 const MODELOS=[
-  {id:"gemini-4-live",nota:"Gemini 4 Live"},
-  {id:"gemini-3.8-live",nota:"Gemini 3.8 Live"},
+  {id:"gemini-3.8-live",nota:"Gemini 3.8 Live (recomendado)"},
   {id:"gemini-3.8-live-extended-thinking",nota:"Gemini 3.8 Live · razonamiento ampliado"},
-  {id:"gemini-3.1-flash-live-preview",nota:"Gemini 3.1 Flash Live (vista previa)"},
-  {id:"gemini-2.5-flash-native-audio-preview-12-2025",nota:"Gemini 2.5 Flash · audio nativo (anterior)"}
+  {id:"gemini-4-live",nota:"Gemini 4 Live (no documentado oficialmente)"},
+  {id:"gemini-3.1-flash-live-preview",nota:"Gemini 3.1 Flash Live (anterior; retirada prevista)"},
+  {id:"gemini-2.5-flash-native-audio-preview-12-2025",nota:"Gemini 2.5 Flash · audio nativo (anterior; retirada prevista)"}
 ];
+/* Con gemini-3.8-live las herramientas son asíncronas por defecto: el modelo sigue hablando mientras se ejecutan. Las de estas pantallas
+   (reservas, consultas, documentación) necesitan que el modelo espere el resultado, así que se declaran BLOQUEANTES (compatible según Google).
+   gemini-3.8-live-extended-thinking solo admite el modo asíncrono y los modelos anteriores ya esperan: ahí no se toca. */
+const bloqueante=modelo=>modelo==="gemini-3.8-live";
+const conComportamiento=(declaraciones,modelo)=>bloqueante(modelo)?declaraciones.map(d=>({...d,behavior:"BLOCKING"})):declaraciones;
 const VOCES=["Kore","Charon","Aoede","Puck","Zephyr"];
 const ESPERAS=[1500,4000,9000];          /* reintentos transitorios: 3 intentos con espera progresiva */
 const ESTABLE_MS=120000;                 /* tras 2 minutos conectado, el contador de reintentos se reinicia */
@@ -1391,7 +1401,7 @@ const ajustes={
   CLAVE:CLAVE_AJUSTES
 };
 
-root.GeminiLive={MODELOS,VOCES,ESPERAS,token,urlWs,politicaCierre,ajustes};
+root.GeminiLive={MODELOS,MODELO_INICIAL,bloqueante,conComportamiento,VOCES,ESPERAS,token,urlWs,politicaCierre,ajustes};
 })(typeof window!=="undefined"?window:globalThis);
 </script>
 <script>
@@ -1997,7 +2007,7 @@ const CASOS = {
   saludo:"Salude, explique el propósito de la conversación y pida que se presente."}
 };
 const $ = id => document.getElementById(id);
-{ const sm=$("modelo"), sv=$("voz"); sm.textContent=""; GeminiLive.MODELOS.forEach(m=>sm.add(new Option(m.id,m.id))); sm.value="gemini-2.5-flash-native-audio-preview-12-2025"; sv.textContent=""; GeminiLive.VOCES.forEach(v=>sv.add(new Option(v,v)));
+{ const sm=$("modelo"), sv=$("voz"); sm.textContent=""; GeminiLive.MODELOS.forEach(m=>sm.add(new Option(m.id,m.id))); sm.value=GeminiLive.MODELO_INICIAL; sv.textContent=""; GeminiLive.VOCES.forEach(v=>sv.add(new Option(v,v)));
   /* Ajustes comunes con Live Lab: lo elegido en una pantalla se recuerda en la otra. */
   const a=GeminiLive.ajustes.lee(); if(a.modelo&&[...sm.options].some(x=>x.value===a.modelo)) sm.value=a.modelo; if(a.voz) sv.value=a.voz;
   sm.addEventListener("change",()=>GeminiLive.ajustes.guarda({modelo:sm.value})); sv.addEventListener("change",()=>GeminiLive.ajustes.guarda({voz:sv.value})); }
@@ -2508,7 +2518,7 @@ function setupMsg(){ return {setup:{model:"models/"+$("modelo").value.trim(),
   sessionResumption:handleSes?{handle:handleSes}:{}}}; }
 /* Herramientas de la sesión: consulta de la documentación cargada (búsqueda local) y, si se permite en un caso, Google Search. */
 function herramientasSes(){
-  const t=[]; if(fragSes.length) t.push({functionDeclarations:[BaseDocumental.herramienta()]}); if(webSes) t.push({googleSearch:{}});
+  const t=[]; if(fragSes.length) t.push({functionDeclarations:GeminiLive.conComportamiento([BaseDocumental.herramienta()],$("modelo").value.trim())}); if(webSes) t.push({googleSearch:{}});
   return t.length?{tools:t}:{};
 }
 function respondeHerramientas(mio,llamadas){
