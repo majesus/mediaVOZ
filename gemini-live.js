@@ -5,14 +5,24 @@
 (function(root){
 "use strict";
 
-/* Orden de presentación en los desplegables. Cada pantalla conserva su modelo por defecto. */
+/* Modelos de conversación. Contrastado con la documentación de Google (ai.google.dev, modelos y obsolescencias, 17-12-2026):
+   gemini-3.8-live es el modelo por defecto de la Live API; gemini-3.8-live-extended-thinking, el recomendado para más razonamiento;
+   gemini-3.1-flash-live-preview y gemini-2.5-flash-native-audio-preview-12-2025 figuran como anteriores, con retirada prevista desde el 17-11-2026
+   y sustituto gemini-3.8-live (el 2.5 solo sigue servido, «hasta nuevo aviso», a quien lo usó antes).
+   gemini-4-live no aparece en la documentación oficial; se conserva porque la Live API lo acepta según informes de la comunidad. */
+const MODELO_INICIAL="gemini-3.8-live";
 const MODELOS=[
-  {id:"gemini-4-live",nota:"Gemini 4 Live"},
-  {id:"gemini-3.8-live",nota:"Gemini 3.8 Live"},
+  {id:"gemini-3.8-live",nota:"Gemini 3.8 Live (recomendado)"},
   {id:"gemini-3.8-live-extended-thinking",nota:"Gemini 3.8 Live · razonamiento ampliado"},
-  {id:"gemini-3.1-flash-live-preview",nota:"Gemini 3.1 Flash Live (vista previa)"},
-  {id:"gemini-2.5-flash-native-audio-preview-12-2025",nota:"Gemini 2.5 Flash · audio nativo (anterior)"}
+  {id:"gemini-4-live",nota:"Gemini 4 Live (no documentado oficialmente)"},
+  {id:"gemini-3.1-flash-live-preview",nota:"Gemini 3.1 Flash Live (anterior; retirada prevista)"},
+  {id:"gemini-2.5-flash-native-audio-preview-12-2025",nota:"Gemini 2.5 Flash · audio nativo (anterior; retirada prevista)"}
 ];
+/* Con gemini-3.8-live las herramientas son asíncronas por defecto: el modelo sigue hablando mientras se ejecutan. Las de estas pantallas
+   (reservas, consultas, documentación) necesitan que el modelo espere el resultado, así que se declaran BLOQUEANTES (compatible según Google).
+   gemini-3.8-live-extended-thinking solo admite el modo asíncrono y los modelos anteriores ya esperan: ahí no se toca. */
+const bloqueante=modelo=>modelo==="gemini-3.8-live";
+const conComportamiento=(declaraciones,modelo)=>bloqueante(modelo)?declaraciones.map(d=>({...d,behavior:"BLOCKING"})):declaraciones;
 const VOCES=["Kore","Charon","Aoede","Puck","Zephyr"];
 const ESPERAS=[1500,4000,9000];          /* reintentos transitorios: 3 intentos con espera progresiva */
 const ESTABLE_MS=120000;                 /* tras 2 minutos conectado, el contador de reintentos se reinicia */
@@ -81,5 +91,5 @@ const ajustes={
   CLAVE:CLAVE_AJUSTES
 };
 
-root.GeminiLive={MODELOS,VOCES,ESPERAS,token,urlWs,politicaCierre,ajustes};
+root.GeminiLive={MODELOS,MODELO_INICIAL,bloqueante,conComportamiento,VOCES,ESPERAS,token,urlWs,politicaCierre,ajustes};
 })(typeof window!=="undefined"?window:globalThis);

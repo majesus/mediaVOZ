@@ -10,6 +10,8 @@ test("lista de modelos y voces", () => {
   assert.ok(G.MODELOS.length >= 5);
   assert.ok(G.MODELOS.some(m => m.id === "gemini-3.8-live"));
   assert.ok(G.MODELOS.some(m => m.id === "gemini-2.5-flash-native-audio-preview-12-2025"));
+  assert.equal(G.MODELO_INICIAL, "gemini-3.8-live");
+  assert.equal(G.MODELOS[0].id, G.MODELO_INICIAL);
   assert.deepEqual(G.VOCES.slice(0, 2), ["Kore", "Charon"]);
 });
 
@@ -90,4 +92,12 @@ test("ajustes: sin almacenamiento disponible no fallan", () => {
   Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("bloqueado"); } });
   assert.deepEqual(G.ajustes.lee(), {});
   delete globalThis.localStorage;
+});
+
+test("herramientas: solo gemini-3.8-live las declara bloqueantes", () => {
+  const d = [{ name: "x" }];
+  assert.deepEqual(G.conComportamiento(d, "gemini-3.8-live"), [{ name: "x", behavior: "BLOCKING" }]);
+  for (const m of ["gemini-3.8-live-extended-thinking", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025", "gemini-4-live"])
+    assert.deepEqual(G.conComportamiento(d, m), d, m);
+  assert.equal(d[0].behavior, undefined, "no modifica la declaración original");
 });

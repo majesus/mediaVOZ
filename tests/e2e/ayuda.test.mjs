@@ -35,11 +35,11 @@ test("la ayuda de Ollama se abre en un modal, adapta los comandos y no añade te
   await ctx.close();
 });
 
-test("el modelo inicial del entrevistador es el de menor coste documentado", async () => {
+test("el modelo inicial del entrevistador es el recomendado por Google para la Live API", async () => {
   const ctx = await nav.newContext();
   const p = await ctx.newPage();
   await p.goto(srv.url + "/entrevistador-voz/entrevistador.html");
-  assert.equal(await p.evaluate(() => document.querySelector("#modelo").value), "gemini-2.5-flash-native-audio-preview-12-2025");
+  assert.equal(await p.evaluate(() => document.querySelector("#modelo").value), "gemini-3.8-live");
   await ctx.close();
 });
 

@@ -78,7 +78,7 @@ test("caso práctico con Gemini: enunciado y material en las instrucciones, herr
   assert.match(txt,/MATERIAL DEL CASO ACTIVADO/);
   assert.match(txt,/anexo-ventas\.md/); assert.match(txt,/socio local en México/);
   assert.match(txt,/CONVERSACIÓN POR VOZ/);
-  assert.deepEqual(s.tools,[{functionDeclarations:[await p.evaluate(()=>BaseDocumental.herramienta())]}],"solo la consulta de documentación; sin búsqueda web");
+  assert.deepEqual(s.tools,[{functionDeclarations:[{...await p.evaluate(()=>BaseDocumental.herramienta()),behavior:"BLOCKING"}]}],"solo la consulta de documentación, bloqueante con gemini-3.8-live; sin búsqueda web");
   assert.equal(s.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity,undefined,"con la puerta de ruido, sensibilidad por defecto como en Live Lab");
   assert.equal(s.realtimeInputConfig.automaticActivityDetection.silenceDurationMs,1200);
   assert.ok(s.sessionResumption&&s.contextWindowCompression);

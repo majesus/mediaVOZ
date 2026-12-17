@@ -43,7 +43,7 @@ test("entrevistador: token, setup, transcripciones y cierre", async () => {
   assert.match(url, /^wss:\/\/generativelanguage\.googleapis\.com\/ws\/.*BidiGenerateContentConstrained\?access_token=/);
   assert.doesNotMatch(url, /AIzaPRUEBA/, "la clave no viaja en el WebSocket");
   const s = await setupDe(p);
-  assert.equal(s.model, "models/gemini-2.5-flash-native-audio-preview-12-2025");
+  assert.equal(s.model, "models/gemini-3.8-live");
   assert.deepEqual(s.generationConfig.responseModalities, ["AUDIO"]);
   assert.equal(s.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Kore");
   assert.match(s.systemInstruction.parts[0].text, /ROL:|Eres/);
@@ -78,6 +78,7 @@ test("Live Lab: token, setup con herramientas, apertura, transcripciones, herram
   assert.deepEqual(s.generationConfig.responseModalities, ["AUDIO"]);
   assert.ok(s.systemInstruction.parts[0].text.length > 100);
   assert.ok(s.tools.some(t => (t.functionDeclarations || []).some(f => f.name === "consultar_datos")), "declara las herramientas del caso");
+  assert.ok(s.tools.flatMap(t => t.functionDeclarations || []).every(f => f.behavior === "BLOCKING"), "con gemini-3.8-live las herramientas esperan su resultado");
   assert.ok(s.sessionResumption, "reanudación de sesión habilitada");
   assert.ok(s.contextWindowCompression);
   const apertura = await p.evaluate(() => window.__enviados.filter(m => m.realtimeInput && m.realtimeInput.text));
