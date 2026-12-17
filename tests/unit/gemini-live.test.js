@@ -7,7 +7,9 @@ const Q = "You exceeded your current quota, please check your plan and billing d
 beforeEach(() => C.levanta());
 
 test("lista de modelos y voces", () => {
-  assert.ok(G.MODELOS.length >= 5);
+  assert.ok(G.MODELOS.length >= 6);
+  assert.ok(G.MODELOS.some(m => m.id === "gemini-live-1"));
+  assert.ok(!G.MODELOS.some(m => m.id === "gemini-live-duplex-1"), "usa otra API (Live Interactions)");
   assert.ok(G.MODELOS.some(m => m.id === "gemini-3.8-live"));
   assert.ok(G.MODELOS.some(m => m.id === "gemini-2.5-flash-native-audio-preview-12-2025"));
   assert.equal(G.MODELO_INICIAL, "gemini-3.8-live");
@@ -97,7 +99,7 @@ test("ajustes: sin almacenamiento disponible no fallan", () => {
 test("herramientas: solo gemini-3.8-live las declara bloqueantes", () => {
   const d = [{ name: "x" }];
   assert.deepEqual(G.conComportamiento(d, "gemini-3.8-live"), [{ name: "x", behavior: "BLOCKING" }]);
-  for (const m of ["gemini-3.8-live-extended-thinking", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025", "gemini-4-live"])
+  for (const m of ["gemini-3.8-live-extended-thinking", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025", "gemini-4-live", "gemini-live-1"])
     assert.deepEqual(G.conComportamiento(d, m), d, m);
   assert.equal(d[0].behavior, undefined, "no modifica la declaración original");
 });
