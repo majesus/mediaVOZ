@@ -79,3 +79,59 @@ test("búsqueda local: devuelve el pasaje pertinente con su documento e ignora t
   const nada=responde(f,{consulta:"criptomonedas"});
   assert.equal(nada.pasajes.length,0); assert.match(nada.nota,/No aparece/);
 });
+
+/* ── Regresiones de la auditoría del 23-12-2026 ── */
+const {trocea}=BD;
+/* ZIP de varios archivos sin comprimir, para .docx con notas y .pptx. */
+function zipVarios(archivos){
+  const locs=[],cds=[]; let off=0;
+  for(const [nombre,txt] of Object.entries(archivos)){
+    const n=Buffer.from(nombre),d=Buffer.from(txt),l=Buffer.alloc(30),c=Buffer.alloc(46);
+    l.writeUInt32LE(0x04034b50,0);l.writeUInt32LE(d.length,18);l.writeUInt32LE(d.length,22);l.writeUInt16LE(n.length,26);
+    c.writeUInt32LE(0x02014b50,0);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(off,42);
+    locs.push(l,n,d);cds.push(c,n);off+=30+n.length+d.length;
+  }
+  const cd=Buffer.concat(cds),fin=Buffer.alloc(22),k=Object.keys(archivos).length;
+  fin.writeUInt32LE(0x06054b50,0);fin.writeUInt16LE(k,8);fin.writeUInt16LE(k,10);fin.writeUInt32LE(cd.length,12);fin.writeUInt32LE(off,16);
+  return new Uint8Array(Buffer.concat([...locs,cd,fin]));
+}
+test("la búsqueda no confunde cifras que comparten los primeros dígitos",()=>{
+  const c=coleccion([{nombre:"a.md",texto:"Ventas del canal norte: 125.034 euros.",caracteres:38},{nombre:"b.md",texto:"Ventas del canal sur: 125.000 euros.",caracteres:36}]);
+  const r=busca(fragmentos(c),"125.000",4);
+  assert.equal(r.length,1); assert.equal(r[0].documento,"b.md");
+});
+test("singular y plural se encuentran; contabilidad y contacto no se confunden",()=>{
+  const c=coleccion([{nombre:"a.md",texto:"El precio medio es de siete euros.",caracteres:34},{nombre:"b.md",texto:"Persona de contacto: secretaría.",caracteres:32}]);
+  assert.equal(busca(fragmentos(c),"precios medios")[0].documento,"a.md");
+  assert.equal(busca(fragmentos(c),"contabilidad").length,0);
+});
+test("un párrafo largo se divide sin partir palabras ni cifras y sin perder texto",()=>{
+  const t=Array.from({length:400},(_,i)=>"dato "+(100000+i)).join(" ");
+  const p=trocea(t,900);
+  assert.equal(p.join(""),t); assert.ok(p.length>3);
+  for(const x of p.slice(0,-1)) assert.match(x,/(dato|\d{6}) $/);
+});
+test("Word: excluye texto eliminado y códigos de campo, e incluye las notas al pie",async()=>{
+  const xml='<w:document><w:body><w:p><w:del w:id="1"><w:r><w:delText xml:space="preserve">precio antiguo 90</w:delText></w:r></w:del><w:r><w:t>Precio 120</w:t></w:r></w:p>'+
+    '<w:p><w:r><w:instrText xml:space="preserve"> HYPERLINK "http://x.y" </w:instrText></w:r><w:r><w:t>Anexo</w:t></w:r></w:p></w:body></w:document>';
+  const d=await lee(arch("a.docx",zipVarios({"word/document.xml":xml,"word/footnotes.xml":"<w:footnotes><w:footnote><w:p><w:r><w:t>Fuente: INE.</w:t></w:r></w:p></w:footnote></w:footnotes>"})));
+  assert.match(d.texto,/^Precio 120\nAnexo/); assert.doesNotMatch(d.texto,/antiguo|HYPERLINK/); assert.match(d.texto,/NOTAS AL PIE\nFuente: INE\./);
+});
+test("PowerPoint: respeta el orden de presentación y cada pasaje conserva su diapositiva",async()=>{
+  const s=t=>"<p:sld><a:p><a:r><a:t>"+t+"</a:t></a:r></a:p></p:sld>";
+  const d=await lee(arch("tema.pptx",zipVarios({
+    "ppt/presentation.xml":'<p:sldIdLst><p:sldId id="1" r:id="rId2"/><p:sldId id="2" r:id="rId1"/></p:sldIdLst>',
+    "ppt/_rels/presentation.xml.rels":'<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/><Relationship Target="slides/slide2.xml" Id="rId2"/></Relationships>',
+    "ppt/slides/slide1.xml":s("La frecuencia media"),"ppt/slides/slide2.xml":s("La cobertura &amp; el alcance")})));
+  assert.equal(d.tipo,"PowerPoint");
+  const f=fragmentos(coleccion([d]));
+  assert.deepEqual(f.map(x=>[x.pagina,x.texto]),[[1,"La cobertura & el alcance"],[2,"La frecuencia media"]]);
+  assert.equal(busca(f,"frecuencia")[0].pagina,2);
+});
+test("un archivo que se expande sin límite se rechaza",async()=>{
+  const n=Buffer.from("word/document.xml"), z=zip("word/document.xml",""), datos=zlib.deflateRawSync(Buffer.alloc(61*1024*1024,97));
+  const l=Buffer.alloc(30);l.writeUInt32LE(0x04034b50,0);l.writeUInt16LE(8,8);l.writeUInt16LE(n.length,26);
+  const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50,0);c.writeUInt16LE(8,10);c.writeUInt32LE(datos.length,20);c.writeUInt16LE(n.length,28);
+  const f=Buffer.from(z.slice(-22));f.writeUInt32LE(46+n.length,12);f.writeUInt32LE(30+n.length+datos.length,16);
+  await assert.rejects(lee(arch("bomba.docx",new Uint8Array(Buffer.concat([l,n,datos,c,n,f])))),/demasiado texto/);
+});

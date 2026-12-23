@@ -7,7 +7,7 @@
         Cuota.pausa(ms, motivo) · Cuota.enPausa() → ms restantes · Cuota.esperaDe(texto) → ms sugeridos por Google */
 (function(root){
 "use strict";
-const RE_CUOTA=/quota|exceeded|resource[_ ]?exhausted|rate.?limit|too many requests/i;
+const RE_CUOTA=/quota|resource[_ ]?exhausted|rate.?limit|limit exceeded|too many requests/i; /* «deadline exceeded» es un tiempo agotado, no cuota */
 const RE_DIA=/per.?day|perday|daily|\bRPD\b|requests per day/i;
 const RE_CLAVE=/api.?key|permission|unauthori[sz]ed|forbidden|PERMISSION_DENIED|UNAUTHENTICATED/i;
 const RE_MODELO=/not found|is not supported|unsupported model|model.*(?:not|unavailable)|NOT_FOUND/i;

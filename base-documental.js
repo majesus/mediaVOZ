@@ -1,6 +1,6 @@
 /* Documentación de consulta, opcional y efímera: no almacena archivos y, salvo la conversión opcional de PDF
    que aporta la página (extraePdf), no hace peticiones de red.
-   Formatos: Markdown, texto, HTML (solo texto) y Word .docx (se descomprime en el navegador).
+   Formatos: Markdown, texto, CSV, HTML (solo texto), Word .docx y PowerPoint .pptx (se descomprimen en el navegador).
    Uso: BaseDocumental.lee(archivo,{extraePdf}) · coleccion(documentos) · incorpora(guion,coleccion,activado,modo)
         fragmentos(coleccion) · busca(fragmentos,consulta,k) · herramienta() */
 (function(root){
@@ -34,68 +34,108 @@ function textoHtml(html,doc){
 }
 
 /* ── Word .docx: ZIP con word/document.xml. Se lee el directorio central y se descomprime con DecompressionStream. ── */
+const MAX_DESCOMPRIMIDO=60*1024*1024;   /* tope de memoria: un archivo pequeño puede expandirse a varios GiB */
 async function inflaRaw(bytes){
   if(typeof DecompressionStream==="undefined")throw Error("Este navegador no puede descomprimir archivos .docx. Guárdelo como .md o .txt.");
   const ds=new DecompressionStream("deflate-raw");
   const flujo=new Blob([bytes]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(flujo).arrayBuffer());
+  const lector=flujo.getReader(), partes=[]; let n=0;
+  for(;;){
+    const {done,value}=await lector.read(); if(done)break;
+    n+=value.length; if(n>MAX_DESCOMPRIMIDO){ lector.cancel().catch(()=>{}); throw Error("El archivo contiene demasiado texto al descomprimirlo. Divídalo o guárdelo como .md."); }
+    partes.push(value);
+  }
+  const out=new Uint8Array(n); let p=0; for(const x of partes){ out.set(x,p); p+=x.length; } return out;
 }
-async function entradaZip(buf,nombre){
+/* Directorio central del ZIP: Map nombre → {metodo, tam, loc}. */
+function indiceZip(buf){
   const u=new Uint8Array(buf), v=new DataView(buf);
   let eocd=-1;
   for(let i=u.length-22;i>=Math.max(0,u.length-65558);i--) if(v.getUint32(i,true)===0x06054b50){eocd=i;break;}
-  if(eocd<0)throw Error("El archivo .docx está dañado o no es un documento de Word.");
+  if(eocd<0)throw Error("El archivo está dañado o no es un documento de Office (.docx, .pptx).");
   const n=v.getUint16(eocd+10,true); let p=v.getUint32(eocd+16,true);
-  const dec=new TextDecoder();
+  const dec=new TextDecoder(), indice=new Map();
   for(let k=0;k<n&&p+46<=u.length;k++){
     if(v.getUint32(p,true)!==0x02014b50)break;
     const metodo=v.getUint16(p+10,true), tam=v.getUint32(p+20,true), ln=v.getUint16(p+28,true), le=v.getUint16(p+30,true), lc=v.getUint16(p+32,true), loc=v.getUint32(p+42,true);
-    const nom=dec.decode(u.subarray(p+46,p+46+ln));
-    if(nom===nombre){
-      const ini=loc+30+v.getUint16(loc+26,true)+v.getUint16(loc+28,true), datos=u.subarray(ini,ini+tam);
-      if(metodo===0)return datos;
-      if(metodo===8)return inflaRaw(datos);
-      throw Error("El .docx usa una compresión no admitida. Guárdelo de nuevo desde Word o como .md.");
-    }
+    indice.set(dec.decode(u.subarray(p+46,p+46+ln)),{metodo,tam,loc});
     p+=46+ln+le+lc;
   }
-  return null;
+  return indice;
+}
+async function entradaZip(buf,nombre,indice=indiceZip(buf)){
+  const e=indice.get(nombre); if(!e)return null;
+  const u=new Uint8Array(buf), v=new DataView(buf);
+  if(e.loc+30>u.length)throw Error("El archivo está dañado.");
+  const ini=e.loc+30+v.getUint16(e.loc+26,true)+v.getUint16(e.loc+28,true), datos=u.subarray(ini,ini+e.tam);
+  if(e.metodo===0)return datos;
+  if(e.metodo===8)return inflaRaw(datos);
+  throw Error("El archivo usa una compresión no admitida. Guárdelo de nuevo desde Office o como .md.");
 }
 const ENT={amp:"&",lt:"<",gt:">",quot:'"',apos:"'"};
-const entidades=t=>t.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,(m,e)=>e[0]==="#"?String.fromCodePoint(e[1]==="x"||e[1]==="X"?parseInt(e.slice(2),16):parseInt(e.slice(1),10)):ENT[e.toLowerCase()]);
+const codigo=n=>n>0&&n<=0x10ffff?String.fromCodePoint(n):"";
+const entidades=t=>t.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,(m,e)=>e[0]==="#"?codigo(e[1]==="x"||e[1]==="X"?parseInt(e.slice(2),16):parseInt(e.slice(1),10)):ENT[e.toLowerCase()]);
 function textoDocxXml(xml){
   return entidades(xml
+    /* Texto eliminado con control de cambios, códigos de campo (TOC, HYPERLINK…) y copias de compatibilidad: no son contenido visible. */
+    .replace(/<w:(delText|instrText|delInstrText)\b[^>]*>[^<]*<\/w:\1>/g,"")
+    .replace(/<w:moveFrom\b(?:[^>]*[^>\/])?>[\s\S]*?<\/w:moveFrom>/g,"")
+    .replace(/<mc:Fallback\b[^>]*>[\s\S]*?<\/mc:Fallback>/g,"")
     .replace(/<w:tc\b[\s\S]*?<\/w:tc>/g,c=>c.replace(/<\/w:p>/g," "))
     .replace(/<w:tab\/>/g,"\t").replace(/<w:(?:br|cr)\b[^>]*\/>/g,"\n")
     .replace(/<\/w:tc>/g," | ").replace(/<\/w:tr>/g,"\n").replace(/<\/w:p>/g,"\n")
-    .replace(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g,"\u0001$1\u0002")
-    .replace(/<[^>]+>/g,"")
-    .replace(/\u0001|\u0002/g,"")).replace(/ {2,}/g," ").replace(/ \| *$/gm," |");
+    .replace(/<[^>]+>/g,"")).replace(/ {2,}/g," ").replace(/ \| *$/gm," |");
 }
 async function textoDocx(buf){
-  const xml=await entradaZip(buf,"word/document.xml");
+  const indice=indiceZip(buf), utf=new TextDecoder("utf-8"), xml=await entradaZip(buf,"word/document.xml",indice);
   if(!xml)throw Error("No se encontró el texto del documento de Word.");
-  return textoDocxXml(new TextDecoder("utf-8").decode(xml));
+  const notas=await entradaZip(buf,"word/footnotes.xml",indice);
+  const pie=notas?textoDocxXml(utf.decode(notas)).trim():"";
+  return textoDocxXml(utf.decode(xml))+(pie?"\n\nNOTAS AL PIE\n"+pie:"");
 }
+/* ── PowerPoint .pptx: texto de cada diapositiva, en orden, y sus notas. ── */
+function textoPptxXml(xml){
+  return entidades(xml.replace(/<a:br\b[^>]*\/>/g,"\n").replace(/<\/a:tc>/g," | ").replace(/<\/a:tr>/g,"\n").replace(/<\/a:p>/g,"\n")
+    .replace(/<a:fld\b[^>]*type="slidenum"[\s\S]*?<\/a:fld>/g,"").replace(/<[^>]+>/g,"")).replace(/[ \t]+\n/g,"\n").replace(/\n{2,}/g,"\n").trim();
+}
+async function textoPptx(buf){
+  const indice=indiceZip(buf), utf=new TextDecoder("utf-8"), lee=async n=>{const b=await entradaZip(buf,n,indice);return b?utf.decode(b):"";};
+  /* El orden de presentación está en presentation.xml; el número del archivo no siempre coincide. */
+  const rels=new Map([...(await lee("ppt/_rels/presentation.xml.rels")).matchAll(/<Relationship\b[^>]*>/g)].map(m=>[/\bId="([^"]+)"/.exec(m[0])?.[1],/\bTarget="([^"]+)"/.exec(m[0])?.[1]]));
+  let rutas=[...(await lee("ppt/presentation.xml")).matchAll(/<p:sldId\b[^>]*r:id="([^"]+)"/g)].map(m=>rels.get(m[1])).filter(Boolean).map(t=>t.startsWith("/")?t.slice(1):"ppt/"+t);
+  if(!rutas.length)rutas=[...indice.keys()].filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>parseInt(a.match(/\d+/)[0],10)-parseInt(b.match(/\d+/)[0],10));
+  if(!rutas.length)throw Error("No se encontraron diapositivas en la presentación.");
+  const out=[];
+  for(const [i,r] of rutas.entries()){
+    const cuerpo=textoPptxXml(await lee(r)), rel=await lee(r.replace(/slides\/([^/]+)$/,"slides/_rels/$1.rels"));
+    const nota=/Target="\.\.\/(notesSlides\/[^"]+)"/.exec(rel)?.[1], notas=nota?textoPptxXml(await lee("ppt/"+nota)):"";
+    if(cuerpo||notas)out.push(marcaPagina(i+1)+"\n"+cuerpo+(notas?"\nNotas: "+notas:""));
+  }
+  return out.join("\n\n");
+}
+/* Marca de página o diapositiva: la añade la extracción y permite citar el lugar exacto. */
+const marcaPagina=n=>"[[p. "+n+"]]", RE_PAGINA=/^\[\[p\. (\d+)\]\][ \t]*\n?/;
 
 function limpia(t){
   return t.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n")
     .replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f]/g,"")
     .replace(/[\t ]+$/gm,"").replace(/\n{3,}/g,"\n\n").trim();
 }
-const TIPOS={md:"Markdown",markdown:"Markdown",txt:"Texto",html:"HTML",htm:"HTML",docx:"Word",pdf:"PDF"};
+const TIPOS={md:"Markdown",markdown:"Markdown",txt:"Texto",html:"HTML",htm:"HTML",docx:"Word",pptx:"PowerPoint",csv:"CSV",pdf:"PDF"};
 async function lee(archivo,opciones={}){
   const doc=opciones.doc||root.document;
   const ext=/\.([a-z]+)$/i.exec(archivo.name||"")?.[1]?.toLowerCase(), tipo=TIPOS[ext];
-  if(!tipo)throw Error("Elija un archivo Markdown (.md), de texto (.txt), HTML (.html), Word (.docx) o PDF (.pdf).");
-  const binario=tipo==="Word"||tipo==="PDF", max=binario?MAX_BYTES_BINARIO:MAX_BYTES;
-  if(archivo.size>max)throw Error("«"+archivo.name+"» supera el límite de "+(binario?"14 MiB":"512 KiB")+".");
+  if(!tipo)throw Error("Elija un archivo Markdown (.md), de texto (.txt), HTML (.html), Word (.docx), PowerPoint (.pptx), CSV (.csv) o PDF (.pdf).");
+  const binario=["Word","PowerPoint","PDF"].includes(tipo), max=opciones.maxBytes||(binario?MAX_BYTES_BINARIO:MAX_BYTES), maxTexto=opciones.maxCaracteres||MAX_CARACTERES;
+  if(archivo.size>max)throw Error("«"+archivo.name+"» supera el límite de "+(max>=1048576?Math.round(max/1048576)+" MiB":Math.round(max/1024)+" KiB")+".");
   let texto;
   if(tipo==="PDF"){
     if(typeof opciones.extraePdf!=="function")throw Error("Para leer un PDF se necesita la conversión con Gemini. Introduzca su clave de Gemini en la pantalla principal o guarde el PDF como .docx o .md.");
     texto=await opciones.extraePdf(new Uint8Array(await archivo.arrayBuffer()),archivo.name);
   }else if(tipo==="Word"){
     texto=await textoDocx(await archivo.arrayBuffer());
+  }else if(tipo==="PowerPoint"){
+    texto=await textoPptx(await archivo.arrayBuffer());
   }else{
     let raw;
     try{raw=new TextDecoder("utf-8",{fatal:true}).decode(await archivo.arrayBuffer());}
@@ -105,7 +145,7 @@ async function lee(archivo,opciones={}){
   }
   texto=limpia(String(texto||""));
   if(!texto)throw Error("«"+archivo.name+"» no contiene texto utilizable.");
-  if(texto.length>MAX_CARACTERES)throw Error("«"+archivo.name+"» tiene "+miles(texto.length)+" caracteres útiles; el máximo por documento es "+miles(MAX_CARACTERES)+". Divídalo o suba un extracto; no se recorta automáticamente.");
+  if(texto.length>maxTexto)throw Error("«"+archivo.name+"» tiene "+miles(texto.length)+" caracteres útiles; el máximo por documento es "+miles(maxTexto)+". Divídalo o suba un extracto; no se recorta automáticamente.");
   return Object.freeze({nombre:archivo.name,tipo,texto,caracteres:texto.length});
 }
 
@@ -142,9 +182,25 @@ function incorpora(guion,coleccionDocs,activado,modo="consulta"){
     "<base_documental_json>\n"+contenido+"\n</base_documental_json>";
 }
 
+/* Corta un texto largo por el final de frase, de línea o de palabra más próximo; nunca dentro de una palabra o de una cifra. */
+function trocea(t,tam){
+  const out=[]; let i=0;
+  while(t.length-i>tam*1.3){
+    const v=t.slice(i,i+tam); let c=-1;
+    for(const m of v.matchAll(/[.!?…](?=\s)|\n/g)) c=m.index+1;
+    if(c<tam*0.5) c=Math.max(v.lastIndexOf(" "),v.lastIndexOf("\n"))+1;
+    if(c<tam*0.3) c=tam;
+    out.push(t.slice(i,i+c)); i+=c;
+  }
+  if(t.slice(i).trim())out.push(t.slice(i));
+  return out;
+}
+
 /* ── Recuperación local por pasajes (BM25), sin red: sirve a la herramienta consultar_documentacion. ── */
 const VACIAS=new Set(("a al algo ante con contra cual cuales cuando de del desde donde dos el ella ellas ellos en entre era es esa ese eso esta este esto estos estas fue ha han hay la las le les lo los mas me mi mucho muy nada ni no nos o os otra otro para pero poco por porque que quien se ser si sin sobre son su sus tambien tan te tiene todo tu un una uno unos unas y ya yo como cuanto cuanta cuantos cuantas cual dice dicen caso the of and").split(" "));
-const raiz=p=>p.length>5?p.slice(0,5):p;
+/* Raíz ligera del español: quita plural y vocal final y conserva seis letras («precios»→«preci», «canales»→«canal»).
+   Las cifras se comparan íntegras: 125.000 y 125.034 no son el mismo dato. */
+const raiz=p=>/\d/.test(p)||p.length<5?p:p.replace(/(?:es|s)$/,"").replace(/[aoe]$/,"").slice(0,6);
 function terminos(t){
   return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9ñ%€$.,]+/g," ")
     .split(" ").map(x=>x.replace(/^[.,]+|[.,]+$/g,"")).filter(x=>x&&(x.length>1||/\d/.test(x))&&!VACIAS.has(x)).map(raiz);
@@ -153,12 +209,13 @@ function fragmentos(coleccionDocs,{tam=900,anonimo=false}={}){
   const out=[];
   for(const [n,d0] of comoLista(coleccionDocs).entries()){
     const d=anonimo?{...d0,nombre:"documento "+(n+1)}:d0;
-    const parrafos=d.texto.split(/\n{2,}/); let actual="", titulo="";
-    const cierra=()=>{ if(actual.trim()) out.push({documento:d.nombre,seccion:titulo,texto:actual.trim()}); actual=""; };
-    for(const p of parrafos){
+    const parrafos=d.texto.split(/\n{2,}/); let actual="", titulo="", pagina=null;
+    const cierra=()=>{ if(actual.trim()) out.push({documento:d.nombre,...(d.id!==undefined?{doc:d.id}:{}),seccion:titulo,...(pagina?{pagina}:{}),texto:actual.trim()}); actual=""; };
+    for(let p of parrafos){
+      const pg=RE_PAGINA.exec(p); if(pg){ cierra(); pagina=Number(pg[1]); p=p.slice(pg[0].length); if(!p.trim())continue; }
       const h=/^#{1,6}\s+(.+)$/m.exec(p); if(h&&p.trim().startsWith("#")){ cierra(); titulo=h[1].trim(); }
       if(actual.length+p.length>tam&&actual)cierra();
-      if(p.length>tam*1.6){ for(let i=0;i<p.length;i+=tam){ actual=p.slice(i,i+tam); cierra(); } continue; }
+      if(p.length>tam*1.6){ for(const x of trocea(p,tam)){ actual=x; cierra(); } continue; }
       actual+=(actual?"\n\n":"")+p;
     }
     cierra();
@@ -175,7 +232,7 @@ function busca(frag,consulta,k=4){
     const tf=new Map(); for(const t of f.terminos) tf.set(t,(tf.get(t)||0)+1);
     let s=0; for(const t of q){ const n=tf.get(t); if(!n)continue; const idf=Math.log(1+(N-df.get(t)+0.5)/(df.get(t)+0.5)); s+=idf*n*(k1+1)/(n+k1*(1-b+b*f.terminos.length/media)); }
     return {i,s};
-  }).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,k).map(x=>({documento:frag[x.i].documento,seccion:frag[x.i].seccion||undefined,texto:frag[x.i].texto}));
+  }).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,k).map(x=>{const f=frag[x.i];return {documento:f.documento,seccion:f.seccion||undefined,...(f.pagina?{pagina:f.pagina}:{}),...(f.doc!==undefined?{doc:f.doc,indice:x.i}:{}),texto:f.texto};});
 }
 const herramienta=()=>({name:"consultar_documentacion",
   description:"Busca en la documentación cargada para esta sesión (enunciado, anexos, datos) y devuelve los pasajes literales más pertinentes con el nombre del documento. Úsala antes de dar cifras, citas o datos concretos del material y cuando no recuerdes con seguridad dónde aparece algo.",
@@ -186,7 +243,7 @@ function responde(frag,args){
   return r.length?{consulta:c,pasajes:r}:{consulta:c,pasajes:[],nota:"No aparece en la documentación cargada. Dilo así y, si es útil, propón trabajar con un supuesto explícito."};
 }
 
-const api={lee,coleccion,incorpora,fragmentos,busca,herramienta,responde,terminos,textoDocxXml,MAX_BYTES,MAX_BYTES_BINARIO,MAX_CARACTERES,MAX_TOTAL,MAX_ARCHIVOS};
+const api={lee,coleccion,incorpora,fragmentos,busca,herramienta,responde,terminos,trocea,marcaPagina,textoDocxXml,textoPptxXml,MAX_BYTES,MAX_BYTES_BINARIO,MAX_CARACTERES,MAX_TOTAL,MAX_ARCHIVOS};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 else root.BaseDocumental=api;
 })(typeof window!=="undefined"?window:globalThis);

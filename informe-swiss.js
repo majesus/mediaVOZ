@@ -179,22 +179,24 @@ async function llamaTexto(modelo,clave,prompt,schema,opc){
     if(C) C.pausa(d.tipo==="cuota-dia"?1800000:(d.espera||60000),d.titulo);
     if(opc.auxiliar) throw Object.assign(new Error(d?C.texto(d):"Google respondió HTTP 429: "+t),{status:429,diag:d,cuota:true});
   }
-  if(!r||[429,500,503].includes(r.status)){
+  if(!r||[429,500,502,503,504].includes(r.status)){
     if(r) e0=await errGoogle(r);
     /* Como máximo dos modelos alternativos: limita el consumo de cuota en cascada. */
     let intentos=0;
     for(const alt of ["gemini-3.8-flash","gemini-3.5-flash-lite","gemini-2.5-flash","gemini-2.5-flash-lite"].filter(m=>m!==modelo&&m!==usado)){
       if(fin-Date.now()<3000||intentos>=2) break; intentos++;
-      try{const r2=await conRecurso(alt); if(r2.ok||![404,429,500,503].includes(r2.status)){usado=alt;r=r2;break}}catch(e){if(!e.timeout) throw e}
+      try{const r2=await conRecurso(alt); if(r2.ok||![404,429,500,502,503,504].includes(r2.status)){usado=alt;r=r2;break}}catch(e){if(!e.timeout) throw e}
     }
-    if(!r||[429,500,503].includes(r.status)) throw Object.assign(new Error(e0||"Gemini no está disponible en este momento."),{status:r&&r.status,cuota:!!r&&r.status===429});
+    if(!r||[429,500,502,503,504].includes(r.status)) throw Object.assign(new Error(e0||"Gemini no está disponible en este momento."),{status:r&&r.status,cuota:!!r&&r.status===429});
   }
   if(!r.ok) throw new Error(await errGoogle(r));
   const espera=Math.max(2000,fin-Date.now());let hLectura;
   const j=await Promise.race([r.json(),new Promise((_,no)=>{hLectura=setTimeout(()=>no(tope("Gemini dejó de responder a mitad de la respuesta.")),espera)})]).finally(()=>clearTimeout(hLectura)),
     t=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts||[]).map(p=>p.text||"").join("");
   if(!t) throw new Error("Respuesta vacía del modelo.");
-  return {datos:JSON.parse(t.replace(/^```json\s*|```\s*$/g,"")),modelo:usado};
+  if(j.candidates[0].finishReason==="MAX_TOKENS") throw new Error("La respuesta del modelo quedó cortada por su longitud. Vuelva a intentarlo o use una transcripción más breve.");
+  try{ return {datos:JSON.parse(t.replace(/^```json\s*|```\s*$/g,"")),modelo:usado}; }
+  catch(e){ throw new Error("El modelo no devolvió un informe con el formato esperado. Vuelva a generarlo."); }
 }
 const SCHEMA={type:"OBJECT",required:["resumen","hallazgos","citas","valoraciones","alertas","seguimiento"],properties:{
   resumen:{type:"STRING"},

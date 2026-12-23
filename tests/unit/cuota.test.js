@@ -74,3 +74,10 @@ test("texto plano del diagnóstico incluye el detalle íntegro", () => {
   assert.ok(t.includes(Q));
   assert.ok(t.includes("WebSocket 1011"));
 });
+
+test("un tiempo agotado del proveedor no se confunde con un límite de cuota", () => {
+  const d = C.cierre(1011, "Deadline exceeded");
+  assert.equal(d.tipo, "proveedor");
+  assert.equal(d.reintentable, true);
+  assert.equal(C.http(504, "DEADLINE_EXCEEDED: Deadline exceeded").tipo, "proveedor");
+});
