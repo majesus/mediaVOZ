@@ -8,7 +8,7 @@ let srv, nav;
 before(async () => { srv = await servidor(); nav = await lanza(); });
 after(async () => { await nav.close(); await srv.cierra(); });
 
-const PAGINAS = ["/index.html", "/piloto-empresas.html", "/entrevistador-voz/entrevistador.html", "/privacidad.html"];
+const PAGINAS = ["/index.html", "/asistente/asistente.html", "/piloto-empresas.html", "/entrevistador-voz/entrevistador.html", "/privacidad.html"];
 
 for (const pagina of PAGINAS) {
   test(`${pagina}: sin errores de CSP ni de script`, async () => {
@@ -55,7 +55,7 @@ test("entrevistador: el inicio exige confirmar el consentimiento", async () => {
 });
 
 test("enlaces internos de la presentación y la política de privacidad existen", async () => {
-  for (const f of ["index.html", "privacidad.html", "entrevistador-voz/entrevistador.html", "piloto-empresas.html"]) {
+  for (const f of ["index.html", "asistente/asistente.html", "privacidad.html", "entrevistador-voz/entrevistador.html", "piloto-empresas.html"]) {
     const html = fs.readFileSync(path.join(process.cwd(), f), "utf8");
     for (const m of html.matchAll(/href="([^"#:?]+)(?:[?#][^"]*)?"/g)) {
       const destino = path.join(process.cwd(), path.dirname(f), m[1]);

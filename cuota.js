@@ -7,7 +7,7 @@
         Cuota.pausa(ms, motivo) · Cuota.enPausa() → ms restantes · Cuota.esperaDe(texto) → ms sugeridos por Google */
 (function(root){
 "use strict";
-const RE_CUOTA=/quota|exceeded|resource[_ ]?exhausted|rate.?limit|too many requests/i;
+const RE_CUOTA=/quota|resource[_ ]?exhausted|rate.?limit|limit exceeded|too many requests/i; /* «deadline exceeded» es un tiempo agotado, no cuota */
 const RE_DIA=/per.?day|perday|daily|\bRPD\b|requests per day/i;
 const RE_CLAVE=/api.?key|permission|unauthori[sz]ed|forbidden|PERMISSION_DENIED|UNAUTHENTICATED/i;
 const RE_MODELO=/not found|is not supported|unsupported model|model.*(?:not|unavailable)|NOT_FOUND/i;
@@ -31,7 +31,7 @@ function base(tipo,ctx,detalle,codigo){
   }else if(tipo==="cuota"){
     d.espera=esperaDe(d.detalle)||60000;
     d.titulo="Límite de uso de Gemini alcanzado para "+modelo+".";
-    d.consejo="No se reintenta automáticamente para no agravar el límite. Espere "+seg(d.espera)+" antes de volver a iniciar, desactive las palabras clave en directo durante la sesión o elija otro modelo. Si el aviso persiste, revise el panel de uso de AI Studio: el límite diario puede estar agotado.";
+    d.consejo="No se reintenta automáticamente para no agravar el límite. Espere "+seg(d.espera)+" "+(/asistente/.test(d.fase)?"antes de volver a preguntar":"antes de volver a iniciar, desactive las palabras clave en directo durante la sesión")+" o elija otro modelo. Si el aviso persiste, revise el panel de uso de AI Studio: el límite diario puede estar agotado.";
   }else if(tipo==="clave"){
     d.titulo="Google ha rechazado la clave API.";
     d.consejo="Compruebe que la clave está bien copiada, que pertenece a un proyecto con la Generative Language API habilitada y que sus restricciones permiten este uso.";

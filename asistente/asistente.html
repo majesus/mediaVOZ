@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com https://api.openalex.org https://api.crossref.org https://es.wikipedia.org https://en.wikipedia.org http://localhost:* http://127.0.0.1:*; img-src 'self' data: blob:; media-src blob: mediastream:; worker-src 'self' blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Asistente académico y profesional · mediaVOZ</title>
+<meta name="description" content="Asistente por texto y voz que consulta sus materiales, Internet y literatura científica, y cita cada fuente.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23171717'/%3E%3Cpath d='M6 20v-8M11 24V8M16 18v-4M21 26V6M26 20v-8' stroke='%23c91820' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../panel-configuracion.css?v=3"><link rel="stylesheet" href="asistente.css?v=1">
+</head><body>
+<header class="cab"><a class="marca" href="../index.html" aria-label="mediaVOZ, inicio">media<i>VOZ</i></a>
+<nav aria-label="Aplicaciones"><a href="asistente.html" aria-current="page">Asistente</a><a href="../entrevistador-voz/entrevistador.html">Entrevistador</a><a href="../piloto-empresas.html">Live Lab</a></nav>
+<button id="btnCfg" class="config-trigger" type="button">Configuración ⚙</button></header>
+<div class="marco">
+<aside id="lateral" aria-label="Espacio de trabajo, materiales y fuentes">
+  <div class="lat-cab"><h2>Espacio de trabajo</h2><button type="button" id="latCierra" class="plano">Cerrar ×</button></div>
+  <label for="espacios" class="oculto">Espacio</label>
+  <select id="espacios"></select>
+  <div class="fila"><button type="button" id="espNuevo" class="plano">Nuevo</button><button type="button" id="espImporta" class="plano">Importar</button><button type="button" id="espExporta" class="plano">Compartir</button><button type="button" id="espBorra" class="plano">Eliminar</button></div>
+  <input type="file" id="espArchivo" accept=".json" hidden>
+  <label for="servicio">Servicio</label><select id="servicio"></select><p id="servicioDesc" class="nota"></p>
+  <section aria-labelledby="hMat"><h3 id="hMat">Materiales <span id="matN"></span></h3>
+    <div id="suelta" class="suelta"><button type="button" id="matSube" class="sec">Añadir documentos</button><p class="nota">PDF, Word, PowerPoint, Markdown, texto, CSV o HTML. También puede arrastrarlos aquí.</p></div>
+    <input type="file" id="matArchivo" multiple hidden accept=".pdf,.docx,.pptx,.md,.markdown,.txt,.csv,.html,.htm">
+    <p id="matEstado" class="nota" role="status"></p><ul id="matLista"></ul>
+    <details id="pegar"><summary>Pegar un texto</summary><label for="pegaNombre">Título</label><input id="pegaNombre" maxlength="120"><label for="pegaTexto">Texto</label><textarea id="pegaTexto" rows="5"></textarea><button type="button" id="pegaOk" class="sec">Añadir texto</button></details>
+  </section>
+  <fieldset id="permisos"><legend>Fuentes que puede consultar</legend>
+    <label><input type="checkbox" data-permiso="documentos"><span>Materiales de este espacio</span></label>
+    <label><input type="checkbox" data-permiso="web"><span>Internet<small>Búsqueda de Google y lectura de páginas</small></span></label>
+    <label><input type="checkbox" data-permiso="literatura"><span>Literatura científica<small>OpenAlex y Crossref</small></span></label>
+    <label><input type="checkbox" data-permiso="enciclopedia"><span>Enciclopedia<small>Wikipedia</small></span></label>
+    <p id="permisosNota" class="nota"></p>
+  </fieldset>
+  <details><summary>Nombre e indicaciones del espacio</summary><label for="espNombre">Nombre</label><input id="espNombre" maxlength="80">
+    <label for="espContexto">Indicaciones para el asistente</label><textarea id="espContexto" rows="5" maxlength="6000" placeholder="Asignatura, curso, nivel, criterios que debe respetar o información del cliente"></textarea></details>
+  <label class="conserva"><input type="checkbox" id="espGuarda"><span>Conservar en este equipo<small id="guardaNota"></small></span></label>
+</aside>
+<main>
+  <div class="barra"><button type="button" id="latAbre" class="plano" aria-controls="lateral">Materiales y fuentes</button><div class="titulo"><h1 id="titulo"></h1><p id="subtitulo"></p></div>
+    <details class="menu" id="menu"><summary>Conversación</summary><div><button type="button" id="cNueva">Empezar otra</button><button type="button" id="cMd">Descargar en Markdown</button><button type="button" id="cHtml">Descargar en HTML</button><button type="button" id="cBib">Descargar referencias (.bib)</button></div></details></div>
+  <div id="log" tabindex="0" role="log" aria-label="Conversación" aria-live="off"></div>
+  <p id="anuncio" class="oculto" role="status"></p>
+  <div class="pie">
+    <div id="error" role="alert"></div>
+    <div id="bandaVoz" hidden><div id="ondas"></div><p id="vozEstado" role="status"></p><div class="fila"><button type="button" id="vozMudo" class="sec" aria-pressed="false">Silenciar micrófono</button><button type="button" id="vozFin">Terminar voz</button></div></div>
+    <div id="adjuntos" hidden></div>
+    <form id="caja"><label for="pregunta" class="oculto">Su consulta</label><textarea id="pregunta" rows="1" placeholder="Escriba su consulta"></textarea>
+      <div class="botones"><button type="button" id="foto" class="plano">Añadir imagen</button><input type="file" id="fotoArchivo" accept="image/png,image/jpeg,image/webp" multiple hidden><button type="button" id="hablar" class="sec">Hablar</button><button type="submit" id="enviar">Enviar</button><button type="button" id="parar" hidden>Detener</button></div></form>
+    <p class="legal">Puede contener errores: contraste las citas. <span id="destino"></span> <a href="../privacidad.html">Privacidad</a></p>
+  </div>
+</main></div>
+<dialog id="config" class="config-drawer" aria-labelledby="config-titulo"><div class="config-head"><h2 id="config-titulo">Configuración</h2><button class="config-close" type="button">Cerrar ×</button></div><div class="config-body">
+  <label for="prov">Proveedor de IA</label><select id="prov"><option value="google">Google · Gemini (texto, voz e Internet)</option><option value="ollama">Ollama · modelo en este equipo</option></select>
+  <div id="cfgGoogle"><label for="clave">Clave personal de Gemini</label><input id="clave" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…"><small>Se mantiene solo en esta pestaña, no se guarda. Obténgala en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</small>
+    <label for="mTexto">Modelo de respuesta</label><select id="mTexto"></select>
+    <label for="profundo">Razonamiento</label><select id="profundo"><option value="no">Ágil</option><option value="si">A fondo (más lento y con mayor consumo)</option></select>
+    <label for="mVoz">Modelo de voz</label><select id="mVoz"></select><label for="voz">Voz</label><select id="voz"></select></div>
+  <div id="cfgOllama" hidden><label for="olUrl">Dirección de Ollama</label><input id="olUrl"><label for="olModelo">Modelo</label><input id="olModelo"><small>Los materiales y la conversación se procesan en este equipo. Internet y la conversación por voz requieren Gemini; si activa la literatura científica o la enciclopedia, solo salen los términos de búsqueda.</small></div>
+  <label for="oaClave">Clave de OpenAlex (opcional)</label><input id="oaClave" type="password" autocomplete="off" spellcheck="false"><small>Sin clave, OpenAlex admite pocas búsquedas al día. Es gratuita en openalex.org. No se guarda.</small>
+</div></dialog>
+<dialog id="fuente" aria-labelledby="fTitulo"><div class="f-cab"><p id="fTipo"></p><button type="button" id="fCierra" class="plano">Cerrar ×</button></div><h2 id="fTitulo"></h2><p id="fRef"></p><div id="fTexto" tabindex="0"></div><div class="fila"><a id="fAbre" target="_blank" rel="noopener noreferrer">Abrir la fuente</a><a id="fLibre" target="_blank" rel="noopener noreferrer">Texto en acceso abierto</a><button type="button" id="fCopia" class="plano">Copiar referencia</button></div></dialog>
+<script src="../cuota.js?v=20261223-1"></script><script src="../gemini-live.js?v=20261210-1"></script><script src="../puerta.js?v=20261210-2"></script><script src="../ondas.js?v=20261210-1"></script><script src="../panel-configuracion.js?v=2"></script><script src="../local-ollama.js?v=20261223-1"></script><script src="../base-documental.js?v=20261223-1"></script>
+<script src="fuentes.js?v=1"></script><script src="motor.js?v=1"></script><script src="texto.js?v=1"></script><script src="biblioteca.js?v=1"></script><script src="pdf.js?v=1"></script><script src="voz.js?v=1"></script><script src="asistente.js?v=1"></script>
+</body></html>

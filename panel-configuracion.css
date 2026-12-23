@@ -132,3 +132,48 @@ html:has(dialog.config-drawer:modal) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   dialog.config-drawer[open] { animation: none; }
 }
+
+/* Aviso contextual por dispositivo; no cambia el diseño del panel. */
+dialog.aviso-ollama-movil {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  max-height: 85dvh;
+  overflow: auto;
+  padding: clamp(16px, 5vw, 25px);
+  border: 0;
+  border-top: 4px solid #c91820;
+  border-radius: 0;
+  background: #fff;
+  color: #171717;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 28%);
+  font: 14px/1.5 Helvetica, Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+dialog.aviso-ollama-movil::backdrop { background: rgb(0 0 0 / 48%); }
+.aviso-ollama-movil .aviso-etiqueta {
+  margin: 0 0 5px;
+  color: #a51419;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.aviso-ollama-movil h2 {
+  margin: 0 0 10px;
+  font: 600 21px/1.2 Helvetica, Arial, sans-serif;
+  letter-spacing: -.025em;
+  text-transform: none;
+}
+.aviso-ollama-movil p { margin: 0 0 12px; color: #373737; }
+.aviso-ollama-movil .aviso-acciones { display: grid; gap: 7px; margin-top: 16px; }
+.aviso-ollama-movil button {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #171717;
+  border-radius: 0;
+  font: 600 13px/1.35 Helvetica, Arial, sans-serif;
+}
+.aviso-ollama-movil button.aviso-volver { background: #171717; color: #fff; }
+.aviso-ollama-movil button.aviso-seguir { background: #fff; color: #171717; }
+.aviso-ollama-movil button:focus-visible { outline: 2px solid #c91820; outline-offset: 3px; }
