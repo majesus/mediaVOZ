@@ -2,9 +2,9 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-<title>mediaVOZ · Entrevistas y asistentes de voz con IA</title>
-<meta name="description" content="Prototipo de entrevistas y asistentes de voz con la Gemini Live API: guion editable, palabras clave en directo e informe verificable contra la transcripción. Sin servidor y sin conservar datos.">
-<meta property="og:title" content="mediaVOZ · Entrevistas y asistentes de voz con IA"><meta property="og:description" content="Entrevistas por voz conducidas por IA, con informe trazable y privacidad por diseño.">
+<title>mediaVOZ · Asistente académico y profesional, y entrevistas por voz con IA</title>
+<meta name="description" content="Asistente por texto y voz que consulta sus materiales, Internet y literatura científica, y cita cada fuente. Entrevistas por voz con informe verificable. Sin servidor propio.">
+<meta property="og:title" content="mediaVOZ · Asistente académico y profesional con IA"><meta property="og:description" content="Resuelve dudas de clase y trabajos profesionales a partir de sus documentos y de fuentes externas, con citas que se pueden abrir.">
 <meta name="theme-color" content="#c91820">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23171717'/%3E%3Cpath d='M6 20v-8M11 24V8M16 18v-4M21 26V6M26 20v-8' stroke='%23c91820' stroke-width='3'/%3E%3C/svg%3E">
 <style>
@@ -18,7 +18,7 @@ header{border-bottom:1px solid var(--ink)}header .w{display:flex;justify-content
 .brand{font-size:22px;font-weight:750;letter-spacing:-.05em;text-decoration:none}.brand i{color:var(--acc);font-style:normal}
 nav{display:flex;gap:1.6rem;font-size:14px}nav a{text-decoration:none;color:var(--mut)}nav a:hover{color:var(--acc)}
 .over{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
-.hero{padding:88px 0 72px}.hero h1{font-size:clamp(38px,7vw,84px);line-height:1;letter-spacing:-.06em;margin:.25em 0 .35em;max-width:16ch;font-weight:750}
+.hero{padding:88px 0 72px}.hero h1{font-size:clamp(38px,6vw,68px);line-height:1;letter-spacing:-.06em;margin:.25em 0 .35em;max-width:18ch;font-weight:750}
 .hero p.lead{font-size:clamp(18px,2vw,22px);color:var(--mut);max-width:42rem;margin:0 0 2rem}
 .cta{display:flex;gap:12px;flex-wrap:wrap}.btn{display:inline-block;padding:14px 22px;border:1px solid var(--ink);font-weight:700;text-decoration:none;font-size:15px}
 .btn.p{background:var(--ink);color:var(--on)}.btn:hover{border-color:var(--acc);color:var(--acc)}.btn.p:hover{background:var(--acc);color:#fff}
@@ -57,15 +57,16 @@ footer{border-top:1px solid var(--ink);padding:32px 0 56px;font-size:13px;color:
 <main>
 <section class="hero"><div class="w">
 <div class="over">Prototipo · Seminario IA en los negocios · Universidad de Sevilla</div>
-<h1>Entrevistas por voz con IA, con informe verificable.</h1>
-<p class="lead">mediaVOZ conduce conversaciones habladas con el modelo Gemini Live, marca en directo lo que importa y entrega un informe cuyas citas se comprueban contra la transcripción. Funciona en el navegador, sin servidor y sin conservar datos.</p>
-<div class="cta"><a class="btn p" href="entrevistador-voz/entrevistador.html">Probar el entrevistador de voz</a><a class="btn" href="piloto-empresas.html">Abrir Live Lab (9 casos)</a></div>
+<h1>Pregunte a sus materiales y compruebe cada fuente.</h1>
+<p class="lead">mediaVOZ resuelve dudas de clase y trabajos profesionales, por escrito o de viva voz, a partir de sus documentos, de Internet y de literatura científica. También conduce entrevistas por voz con un informe contrastado con la transcripción. Funciona en el navegador, sin servidor propio.</p>
+<div class="cta"><a class="btn p" href="asistente/asistente.html">Abrir el asistente</a><a class="btn" href="asistente/asistente.html?espacio=ejemplo">Ver un ejemplo de clase</a><a class="btn" href="entrevistador-voz/entrevistador.html">Entrevistador de voz</a><a class="btn" href="piloto-empresas.html">Live Lab (9 casos)</a></div>
 <div class="wave" aria-hidden="true"><b style="--h:14px;animation-delay:-0.00s"></b><b style="--h:37px;animation-delay:-0.11s"></b><b style="--h:52px;animation-delay:-0.22s"></b><b style="--h:54px;animation-delay:-0.33s"></b><b style="--h:42px;animation-delay:-0.44s"></b><b style="--h:25px;animation-delay:-0.55s"></b><b style="--h:17px;animation-delay:-0.66s"></b><b style="--h:25px;animation-delay:-0.77s"></b><b style="--h:23px;animation-delay:-0.88s"></b><b style="--h:15px;animation-delay:-0.99s"></b><b style="--h:18px;animation-delay:-1.10s"></b><b style="--h:17px;animation-delay:-1.21s"></b><b style="--h:20px;animation-delay:-1.32s"></b><b style="--h:34px;animation-delay:-1.43s"></b><b style="--h:46px;animation-delay:-1.54s"></b><b style="--h:49px;animation-delay:-1.65s"></b><b style="--h:38px;animation-delay:-1.76s"></b><b style="--h:17px;animation-delay:-1.87s"></b><b style="--h:34px;animation-delay:-1.98s"></b><b style="--h:53px;animation-delay:-2.09s"></b><b style="--h:58px;animation-delay:-2.20s"></b><b style="--h:49px;animation-delay:-2.31s"></b><b style="--h:31px;animation-delay:-2.42s"></b><b style="--h:16px;animation-delay:-2.53s"></b><b style="--h:30px;animation-delay:-2.64s"></b><b style="--h:33px;animation-delay:-2.75s"></b><b style="--h:27px;animation-delay:-2.86s"></b><b style="--h:18px;animation-delay:-2.97s"></b><b style="--h:14px;animation-delay:-3.08s"></b><b style="--h:16px;animation-delay:-3.19s"></b><b style="--h:26px;animation-delay:-3.30s"></b><b style="--h:37px;animation-delay:-3.41s"></b><b style="--h:43px;animation-delay:-3.52s"></b><b style="--h:37px;animation-delay:-3.63s"></b><b style="--h:20px;animation-delay:-3.74s"></b><b style="--h:30px;animation-delay:-3.85s"></b><b style="--h:50px;animation-delay:-3.96s"></b><b style="--h:59px;animation-delay:-4.07s"></b><b style="--h:54px;animation-delay:-4.18s"></b><b style="--h:36px;animation-delay:-4.29s"></b><b style="--h:14px;animation-delay:-4.40s"></b><b style="--h:32px;animation-delay:-4.51s"></b><b style="--h:40px;animation-delay:-4.62s"></b><b style="--h:37px;animation-delay:-4.73s"></b><b style="--h:27px;animation-delay:-4.84s"></b><b style="--h:17px;animation-delay:-4.95s"></b><b style="--h:14px;animation-delay:-5.06s"></b><b style="--h:18px;animation-delay:-5.17s"></b><b style="--h:27px;animation-delay:-5.28s"></b><b style="--h:34px;animation-delay:-5.39s"></b><b style="--h:33px;animation-delay:-5.50s"></b><b style="--h:21px;animation-delay:-5.61s"></b><b style="--h:26px;animation-delay:-5.72s"></b><b style="--h:46px;animation-delay:-5.83s"></b><b style="--h:58px;animation-delay:-5.94s"></b><b style="--h:56px;animation-delay:-6.05s"></b></div>
 </div></section>
 
 <section class="s" id="producto"><div class="w">
-<div class="over">Producto</div><h2>Dos herramientas, una misma base</h2>
+<div class="over">Producto</div><h2>Tres herramientas, una misma base</h2>
 <div class="two">
+<div class="panel"><h3>Asistente académico y profesional</h3><p>Para estudiar, enseñar, investigar y preparar trabajo profesional.</p><ul class="l"><li>Seis servicios: dudas de clase, tutoría socrática, preparación de exámenes, síntesis de documentos, consulta profesional y revisión de literatura.</li><li>Lee PDF, Word, PowerPoint, Markdown, CSV y HTML, y cita el pasaje y la página.</li><li>Consulta Internet, OpenAlex, Crossref y Wikipedia cuando se le permite.</li><li>Los espacios se comparten como archivo, por ejemplo con el alumnado de una asignatura.</li></ul></div>
 <div class="panel"><h3>Entrevistador de voz</h3><p>Para investigación cualitativa, estudios de mercado y test de conceptos.</p><ul class="l"><li>Configuración asistida: se describe el negocio y la IA propone protocolo, preguntas y cierre.</li><li>Entrevista oral con protocolo editable, control de silencios y filtro de ruido.</li><li>Informe en Markdown y HTML, CSV de la transcripción y señalización de respuestas dudosas.</li></ul></div>
 <div class="panel"><h3>Live Lab</h3><p>Nueve experiencias para demostrar asistentes de voz por sector.</p><ul class="l"><li>Comercio, gaming, logística, salud, finanzas, educación, traducción, transcripción e información actual.</li><li>Datos ficticios y herramientas con acceso blindado (lista blanca, sin dobles reservas).</li><li>Palabras clave en directo e informe de cada conversación.</li></ul></div>
 </div></div></section>
@@ -73,19 +74,20 @@ footer{border-top:1px solid var(--ink);padding:32px 0 56px;font-size:13px;color:
 <section class="s" id="diferencial"><div class="w">
 <div class="over">Diferencial</div><h2>Fiable, trazable y privado por diseño</h2>
 <div class="g3">
-<div class="c"><span class="n">01</span><h3>Citas comprobadas</h3><p>Cada cita del informe se contrasta con la transcripción; las que no coinciden se marcan para revisión humana.</p></div>
+<div class="c"><span class="n">01</span><h3>Citas comprobadas</h3><p>Las citas textuales se contrastan con el documento o con la transcripción; las que no coinciden, o remiten a una fuente inexistente, se marcan.</p></div>
 <div class="c"><span class="n">02</span><h3>Palabras clave en directo</h3><p>Etiquetas por tema (precio, confianza, plazo, objeción…) sobre lo que dice la persona, para que quien investiga sepa dónde profundizar.</p></div>
-<div class="c"><span class="n">03</span><h3>Sin servidor ni datos retenidos</h3><p>Nada se guarda en un servidor propio. La clave API vive solo en la memoria de la pestaña y la conexión usa tokens efímeros.</p></div>
+<div class="c"><span class="n">03</span><h3>Sin servidor ni datos retenidos</h3><p>Nada se guarda en un servidor propio. La clave API vive solo en la memoria de la pestaña y los materiales solo se conservan en el equipo si usted lo activa.</p></div>
 <div class="c"><span class="n">04</span><h3>Gestión de cuota</h3><p>Ante un límite de uso no se reintenta en bucle: se explica la causa, con la respuesta íntegra del proveedor.</p></div>
 <div class="c"><span class="n">05</span><h3>Consentimiento y RGPD</h3><p>Confirmación de consentimiento previa a cada entrevista y documentación de responsabilidades y conservación.</p></div>
-<div class="c"><span class="n">06</span><h3>Nube o local, a su elección</h3><p>El entrevistador funciona con Google Gemini Live o con un modelo local de Ollama, con reconocimiento y síntesis de voz del equipo. La página indica en cada caso adónde van los datos.</p></div>
-<div class="c"><span class="n">07</span><h3>Sin dependencias</h3><p>HTML y JavaScript puros, políticas de seguridad restrictivas y despliegue en cualquier alojamiento estático.</p></div>
+<div class="c"><span class="n">06</span><h3>Nube o local, a su elección</h3><p>El asistente y el entrevistador funcionan con Google Gemini o con un modelo local de Ollama. La página indica en cada caso adónde van los datos.</p></div>
+<div class="c"><span class="n">07</span><h3>Sin instalación</h3><p>HTML y JavaScript sin dependencias externas en ejecución, políticas de seguridad restrictivas y despliegue en cualquier alojamiento estático.</p></div>
 </div></div></section>
 
 <section class="s" id="estado"><div class="w">
 <div class="over">Estado del prototipo</div><h2>Qué está validado y qué falta</h2>
 <table><tr><th>Área</th><th>Estado</th></tr>
-<tr><td>Flujo de entrevista y informe</td><td>Funcional. Verificado con pruebas automatizadas contra un servicio de Google simulado.</td></tr>
+<tr><td>Asistente</td><td>Funcional. Verificado con pruebas automatizadas contra servicios simulados; OpenAlex y Crossref, también con consultas reales. Pendiente de contrastar con una clave real de Gemini.</td></tr>
+<tr><td>Flujo de entrevista e informe</td><td>Funcional. Verificado con pruebas automatizadas contra un servicio de Google simulado.</td></tr>
 <tr><td>Gestión de cuota y errores</td><td>Implementada y probada con cierres simulados; pendiente de contrastar con cuotas reales.</td></tr>
 <tr><td>Modo local (Ollama)</td><td>Implementado y probado con Ollama y servicios de voz simulados; pendiente con modelos y voces reales. GPT-Live de OpenAI exige un servidor propio y está previsto con el servidor de tokens.</td></tr>
 <tr><td>Navegadores</td><td>Probado en Chrome. Pendiente en Firefox y Safari.</td></tr>

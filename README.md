@@ -1,14 +1,14 @@
 <div align="center">
 
-# mediaVOZ · Live Lab
+# mediaVOZ
 
-**Entrevistas y asistentes conversacionales por voz con inteligencia artificial, con un informe contrastable con la transcripción. Se ejecuta en el navegador, sin servidor propio, con la clave personal de Google AI Studio de cada usuario.**
+**Asistente académico y profesional que consulta documentos, Internet y literatura científica con citas comprobables, y entrevistas por voz con informe contrastable. Se ejecuta en el navegador, sin servidor propio, con la clave personal de Google AI Studio de cada usuario.**
 
-[Presentación del producto](index.html) · [Entrevistador de voz](entrevistador-voz/entrevistador.html) · [Live Lab](piloto-empresas.html) · [Privacidad y RGPD](privacidad.html) · [Seguridad](SECURITY.md)
+[Presentación del producto](index.html) · [Asistente](asistente/asistente.html) · [Entrevistador de voz](entrevistador-voz/entrevistador.html) · [Live Lab](piloto-empresas.html) · [Privacidad y RGPD](privacidad.html) · [Seguridad](SECURITY.md)
 
 Seminario *Inteligencia artificial en los negocios* · Universidad de Sevilla
 
-![HTML](https://img.shields.io/badge/HTML%20%2B%20JS-sin%20dependencias-171717)
+![HTML](https://img.shields.io/badge/HTML%20%2B%20JS-sin%20instalación-171717)
 ![Gemini Live API](https://img.shields.io/badge/Gemini-Live%20API-c91820)
 ![Datos](https://img.shields.io/badge/datos-ficticios-555)
 ![Licencia](https://img.shields.io/badge/uso-docente-555)
@@ -19,18 +19,41 @@ Seminario *Inteligencia artificial en los negocios* · Universidad de Sevilla
 
 ## Garantías de privacidad y seguridad
 
-> **Live Lab es un simulador con fines docentes.** No dispone de servidor propio y **no almacena en un servidor la clave API, las conversaciones, las transcripciones ni las entrevistas**.
+> **mediaVOZ tiene fines docentes.** No dispone de servidor propio y **no almacena en un servidor la clave API, las conversaciones, las transcripciones ni las entrevistas**.
 >
-> - La clave permanece únicamente en la memoria de la pestaña mientras se utiliza y se elimina al finalizar la sesión. No se escribe en ningún archivo, *cookie* ni almacenamiento del navegador.
-> - La conversación existe solo en la pestaña abierta: si se cierra o se recarga, desaparece. Solo queda una copia persistente si la persona usuaria la descarga. El entrevistador permite autorizar por separado una grabación temporal del micrófono, que se queda en la pestaña.
-> - Lo único que se guarda, en el propio navegador, son las **operaciones ficticias** de las demostraciones (por ejemplo, la reserva de unos auriculares inventados o una cita en una clínica imaginaria), con el fin de mostrarlas en una tabla y exportarlas a CSV. Se eliminan con **Vaciar base**.
+> - La clave permanece únicamente en la memoria de la pestaña mientras se utiliza y se elimina al finalizar la sesión o, en el asistente, al cerrar la pestaña. No se escribe en ningún archivo, *cookie* ni almacenamiento del navegador.
+> - La conversación existe solo en la pestaña abierta: si se cierra o se recarga, desaparece, salvo que en el asistente se active «Conservar en este equipo». Solo queda una copia persistente si la persona usuaria la descarga. El entrevistador permite autorizar por separado una grabación temporal del micrófono, que se queda en la pestaña.
+> - En Live Lab, lo único que se guarda, en el propio navegador, son las **operaciones ficticias** de las demostraciones (por ejemplo, la reserva de unos auriculares inventados o una cita en una clínica imaginaria), con el fin de mostrarlas en una tabla y exportarlas a CSV. Se eliminan con **Vaciar base**.
 > - Todas las empresas, productos, pedidos y agendas son **ficticios**.
 
 Conviene tener presente que la voz (y la imagen de la cámara, si se activa) se transmite a Google para que el modelo la procese. El apartado [Precauciones](#precauciones) detalla las implicaciones.
 
 ---
 
-## Qué incluye
+## Asistente académico y profesional
+
+Abra `asistente/asistente.html`, introduzca su clave de Gemini (o elija Ollama), añada sus documentos y pregunte por escrito o de viva voz.
+
+| Servicio | Para qué sirve |
+|---|---|
+| Resolución de dudas de clase | Explica conceptos a partir de los materiales del curso y cita la página |
+| Tutoría socrática | Guía el razonamiento con preguntas, sin dar la solución de entrada |
+| Preparación de exámenes | Genera cuestionarios y casos con respuestas justificadas en el material |
+| Síntesis y análisis de documentos | Resume, compara y extrae datos de informes, normas o lecturas |
+| Consulta profesional | Analiza un caso o encargo, separa hechos y supuestos, y recomienda |
+| Revisión de literatura | Localiza artículos reales, verifica DOI y entrega referencias APA 7 y BibTeX |
+
+**Fuentes.** Cada espacio decide cuáles se consultan: materiales propios (`D`), Internet mediante la búsqueda de Google (`W`), literatura en OpenAlex y Crossref (`A`) y Wikipedia (`E`). Cada identificador de la respuesta abre el pasaje o el resumen original. La aplicación avisa cuando una respuesta cita una fuente inexistente, cuando un texto entrecomillado no figura literalmente en la fuente y cuando un artículo está retractado. Las operaciones aritméticas se calculan con una herramienta, no las estima el modelo.
+
+**Documentos.** PDF, Word, PowerPoint, Markdown, texto, CSV y HTML: hasta 60 por espacio y 3 millones de caracteres por documento. Se leen en el navegador; un PDF escaneado puede transcribirse con Gemini, previa confirmación.
+
+**Espacios para una asignatura.** Con **Compartir** se descarga un archivo con los materiales, las indicaciones y el servicio, sin la conversación. El alumnado lo carga con **Importar**. Si publica el archivo como `espacios/nombre.json`, el enlace directo es `asistente/asistente.html?espacio=nombre`. Lo publicado en esa carpeta es público: no incluya materiales sin derechos de difusión ni datos personales. Hay un [espacio de ejemplo](asistente/asistente.html?espacio=ejemplo) con datos ficticios.
+
+**Límites.** Sin clave propia, OpenAlex admite pocas búsquedas al día; si se agotan, se usa Crossref. La búsqueda de Internet y la voz requieren Gemini. La búsqueda de Google puede tener coste según el plan de la clave. La lectura de PDF exige abrir la aplicación desde la web o con un servidor local, no con doble clic.
+
+---
+
+## Live Lab: nueve experiencias
 
 | # | Sector | Experiencia | Qué demuestra |
 |---|---|---|---|
@@ -129,6 +152,15 @@ Abra **Configuración ⚙**, introduzca la clave, elija un caso, pulse **Iniciar
 ```
 mediaVOZ/
 ├── index.html             Página de presentación del producto
+├── asistente/             Asistente académico y profesional
+│   ├── motor.js           Servicios, herramientas, bucle de Gemini y Ollama, comprobación de citas
+│   ├── fuentes.js         Registro de fuentes, OpenAlex, Crossref, Wikipedia, APA 7 y BibTeX
+│   ├── biblioteca.js      Espacios de trabajo: importación, exportación e IndexedDB
+│   ├── texto.js, pdf.js, voz.js   Presentación y exportación, lectura de PDF y conversación por voz
+│   └── asistente.html, .css, .js  Interfaz
+├── espacios/              Espacios publicados (materiales de ejemplo)
+├── vendor/pdfjs/          pdf.js (Mozilla, Apache-2.0), incluido sin modificaciones
+├── base-documental.js     Extracción de texto y búsqueda de pasajes
 ├── privacidad.html        Privacidad y protección de datos (RGPD)
 ├── SECURITY.md            Política de seguridad y medidas aplicadas
 ├── tests/                 Pruebas unitarias (node:test) y de navegador (Playwright)
@@ -189,6 +221,7 @@ Las pruebas de navegador simulan el WebSocket y el punto de acceso de tokens de 
 
 | Área | Estado |
 |---|---|
+| Asistente | Verificado con servicios simulados; OpenAlex y Crossref, también con consultas reales. Pendiente con una clave real de Gemini y con Wikipedia en directo |
 | Flujo de entrevista e informe | Funcional; verificado con pruebas automatizadas contra un servicio de Google simulado |
 | Gestión de cuota | Probada con cierres simulados; pendiente de contrastar con cuotas reales |
 | Navegadores | Probado en Chrome; pendiente Firefox y Safari |
@@ -211,4 +244,4 @@ Prototipo · Datos y empresas ficticios en las demostraciones · Antes de realiz
 
 Las [opciones de investigación del entrevistador](entrevistador-voz/README.md#opciones-de-investigación) incluyen grabación opcional del micrófono, turno manual y ficha de sesión.
 
-El entrevistador permite cargar una [base documental Markdown o HTML](entrevistador-voz/README.md#base-documental-opcional-gemini-live-y-ollama) para Gemini Live u Ollama. El archivo queda desactivado hasta que se marca su uso para la próxima entrevista.
+El entrevistador permite cargar una [base documental](entrevistador-voz/README.md#base-documental-opcional-gemini-live-y-ollama) para Gemini Live u Ollama. El archivo queda desactivado hasta que se marca su uso para la próxima entrevista.

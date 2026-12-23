@@ -285,7 +285,7 @@ dialog.aviso-ollama-movil::backdrop { background: rgb(0 0 0 / 48%); }
 </head>
 <body>
 <header><a class="brand" href="../index.html" style="text-decoration:none;color:inherit" aria-label="Ir al inicio de mediaVOZ"><strong>LIVE LAB</strong><small>ENTREVISTADOR DE VOZ · TODO SE EJECUTA EN SU NAVEGADOR</small></a>
-<button id="btnCfg" class="config-trigger" type="button">Configuración ⚙</button></header>
+<a href="../asistente/asistente.html" style="margin-left:auto;padding:12px 4px;color:inherit;font-size:14px">Asistente</a><button id="btnCfg" class="config-trigger" type="button">Configuración ⚙</button></header>
 <main>
 <section id="sala"><div class="in">
   <h2>Entrevista</h2>
@@ -1367,7 +1367,7 @@ function base(tipo,ctx,detalle,codigo){
   }else if(tipo==="cuota"){
     d.espera=esperaDe(d.detalle)||60000;
     d.titulo="Límite de uso de Gemini alcanzado para "+modelo+".";
-    d.consejo="No se reintenta automáticamente para no agravar el límite. Espere "+seg(d.espera)+" antes de volver a iniciar, desactive las palabras clave en directo durante la sesión o elija otro modelo. Si el aviso persiste, revise el panel de uso de AI Studio: el límite diario puede estar agotado.";
+    d.consejo="No se reintenta automáticamente para no agravar el límite. Espere "+seg(d.espera)+" "+(/asistente/.test(d.fase)?"antes de volver a preguntar":"antes de volver a iniciar, desactive las palabras clave en directo durante la sesión")+" o elija otro modelo. Si el aviso persiste, revise el panel de uso de AI Studio: el límite diario puede estar agotado.";
   }else if(tipo==="clave"){
     d.titulo="Google ha rechazado la clave API.";
     d.consejo="Compruebe que la clave está bien copiada, que pertenece a un proyecto con la Generative Language API habilitada y que sus restricciones permiten este uso.";

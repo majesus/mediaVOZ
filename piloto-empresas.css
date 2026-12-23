@@ -103,10 +103,13 @@ a.badge{text-decoration:none}a.badge:hover{color:var(--accent)}
   .visual{min-height:140px;padding:12px 8px;margin:12px 0}
 }
 @media(max-width:520px){
-  header{display:grid;grid-template-columns:1fr auto}
+  header{display:grid;grid-template-columns:auto 1fr auto}
+  header .brand{grid-column:1/3}
   .headright{display:contents}
-  #settings{grid-column:2;grid-row:1}
+  #settings{grid-column:3;grid-row:1}
   .headright a.badge{min-height:32px}
+  .headright a.badge{justify-self:center}
+  .headright a.badge:first-of-type{justify-self:start}
   .headright a.badge:last-of-type{justify-self:end}
 }
 @media(min-width:821px){
